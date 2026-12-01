@@ -78,12 +78,35 @@ EMBEDDING_DIM = 384
 # Retrieval. The distance ceiling matters more than k: without it, a
 # question the documents do not cover still returns the k least-irrelevant
 # chunks, which invites the model to invent an answer.
+#
+# 0.60 is measured, not chosen. `python manage.py calibrate_retrieval`
+# asks eight questions the brand guide answers and six it does not, and
+# prints what each threshold costs:
+#
+#     threshold   kept of 8 real   rejected of 6 unanswerable
+#       0.55          5/8              5/6
+#       0.60          7/8              5/6
+#       0.70          8/8              3/6
+#
+# 0.55 threw away three real answers. 0.70 let half the unanswerable
+# questions through. 0.60 is the knee.
+#
+# The groups overlap slightly and no threshold separates them completely:
+# "what does the brand guide say about discounts?" scores 0.4659 because
+# the question names the document, so it matches the guide's own language
+# about claims and pricing. A number cannot fix that. The model is shown
+# the passage and has to notice it is about superlatives, not discounts --
+# which is what the system prompt and the evals check.
 RETRIEVAL_TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "8"))
-RETRIEVAL_MAX_DISTANCE = float(os.environ.get("RETRIEVAL_MAX_DISTANCE", "0.55"))
+RETRIEVAL_MAX_DISTANCE = float(os.environ.get("RETRIEVAL_MAX_DISTANCE", "0.60"))
 
-# Chunking, in characters (~500 tokens at ~4 chars/token).
-CHUNK_SIZE = int(os.environ.get("CHUNK_SIZE", "2000"))
-CHUNK_OVERLAP = int(os.environ.get("CHUNK_OVERLAP", "300"))
+# Chunking, in characters. 2000 was the first guess and it was wrong: the
+# five-page brand guide became five chunks, one per page, and a chunk
+# holding six unrelated rules embeds as a blur that matches everything
+# weakly. At 400 the same guide becomes 19 chunks, each about one rule,
+# and the distance to a real question dropped from 0.51-0.79 to 0.42-0.70.
+CHUNK_SIZE = int(os.environ.get("CHUNK_SIZE", "400"))
+CHUNK_OVERLAP = int(os.environ.get("CHUNK_OVERLAP", "80"))
 
 UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", BASE_DIR / "uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

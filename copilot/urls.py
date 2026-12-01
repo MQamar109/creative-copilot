@@ -16,4 +16,6 @@ urlpatterns = [
 
     path("documents", views.documents, name="documents"),
     path("documents/<uuid:pk>", views.document_detail, name="document-detail"),
+
+    path("search", views.search, name="search"),
 ]
