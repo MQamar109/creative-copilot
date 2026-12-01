@@ -20,6 +20,7 @@ from copilot import tasks
 from copilot.ingest.extract import SUPPORTED_SUFFIXES
 from copilot.ingest.pipeline import hash_bytes, ingest_document
 from copilot.models import Ad, Conversation, Document
+from copilot.retrieval.search import search as retrieval_search
 from copilot.serializers import ConversationSerializer, DocumentSerializer
 
 
@@ -172,6 +173,49 @@ def documents(request):
 def document_detail(request, pk):
     """Poll this to watch status go processing -> ready or failed."""
     return Response(DocumentSerializer(get_object_or_404(Document, pk=pk)).data)
+
+
+# --- retrieval --------------------------------------------------------
+
+@api_view(["POST"])
+def search(request):
+    """Run a document search directly, without the agent.
+
+    Not required by the brief. It exists because retrieval is the part of
+    a RAG system that quietly goes wrong, and being able to see exactly
+    which passages a question returns -- and at what distance -- is how
+    the distance threshold was calibrated rather than guessed. It is also
+    how you demonstrate retrieval working before the agent exists.
+    """
+    query = (request.data.get("query") or "").strip()
+    conversation_id = request.data.get("conversation_id")
+    if not query:
+        return _error("query is required.")
+    if not conversation_id:
+        return _error("conversation_id is required: documents belong to a chat.")
+    if not Conversation.objects.filter(pk=conversation_id).exists():
+        return _error(f"No conversation with id {conversation_id}.",
+                      status.HTTP_404_NOT_FOUND)
+
+    max_distance = request.data.get("max_distance")
+    passages = retrieval_search(
+        query,
+        conversation_id=conversation_id,
+        top_k=int(request.data["top_k"]) if request.data.get("top_k") else None,
+        max_distance=float(max_distance) if max_distance is not None else None,
+    )
+
+    return Response({
+        "query": query,
+        "threshold": (float(max_distance) if max_distance is not None
+                      else settings.RETRIEVAL_MAX_DISTANCE),
+        "count": len(passages),
+        "results": [
+            {"source": p.filename, "page": p.page, "cite_as": p.cite(),
+             "distance": round(p.distance, 4), "text": p.text}
+            for p in passages
+        ],
+    })
 
 
 def _error(detail: str, code: int = status.HTTP_400_BAD_REQUEST) -> Response:

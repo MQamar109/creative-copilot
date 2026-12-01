@@ -14,7 +14,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
-from pgvector.django import VectorField
+from pgvector.django import HnswIndex, VectorField
 
 
 class Ad(models.Model):
@@ -149,6 +149,24 @@ class DocumentChunk(models.Model):
             models.UniqueConstraint(
                 fields=["document", "chunk_index"], name="unique_chunk_per_document"
             )
+        ]
+        indexes = [
+            # An honest note: at this project's scale this index does
+            # nothing. A few hundred chunks are scanned faster than an
+            # index can be consulted, and Postgres will usually ignore it.
+            #
+            # It is here because the shape of the problem changes at a few
+            # hundred thousand chunks, and adding it then means building an
+            # index over a live table. vector_cosine_ops matches the `<=>`
+            # operator the search uses; an index built for a different
+            # operator class would simply never be used.
+            HnswIndex(
+                name="document_chunks_embedding_hnsw",
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
         ]
 
     def __str__(self) -> str:
