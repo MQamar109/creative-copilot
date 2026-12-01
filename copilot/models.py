@@ -9,7 +9,9 @@ true.
 """
 
 import uuid
+from pathlib import Path
 
+from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from pgvector.django import VectorField
@@ -56,7 +58,25 @@ class Ad(models.Model):
 
 
 class Document(models.Model):
-    """An uploaded file and the state of its processing."""
+    """An uploaded file, scoped to one chat, and the state of its processing.
+
+    A document belongs to a conversation: what you upload in one chat is not
+    visible in another, the way an attachment belongs to the thread you sent
+    it in.
+
+    `content_hash` is the SHA-256 of the file's bytes, not of its name and
+    not of its extracted text. That gives the behaviour we want with one
+    cheap value computed while the upload is still being read:
+
+      * same name, edited content  -> different hash -> a new document
+      * same content, renamed      -> same hash      -> rejected as duplicate
+      * same file in another chat  -> allowed, because the constraint below
+                                      is per conversation
+
+    Hashing the extracted text instead would also catch a PDF re-saved with
+    identical words but different bytes. It would cost an extraction to
+    decide whether the extraction was needed, which is the wrong trade.
+    """
 
     class Status(models.TextChoices):
         PROCESSING = "processing"
@@ -64,7 +84,14 @@ class Document(models.Model):
         FAILED = "failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # String reference because Conversation is declared further down.
+    conversation = models.ForeignKey(
+        "Conversation", on_delete=models.CASCADE, related_name="documents"
+    )
     filename = models.CharField(max_length=512)
+    content_hash = models.CharField(
+        max_length=64, db_index=True, help_text="SHA-256 of the file bytes."
+    )
     status = models.CharField(
         max_length=16, choices=Status.choices, default=Status.PROCESSING
     )
@@ -77,6 +104,24 @@ class Document(models.Model):
     class Meta:
         db_table = "documents"
         ordering = ["-uploaded_at"]
+        constraints = [
+            # Enforced by the database, not by an `if` in the view: two
+            # uploads arriving at once would both pass a Python check and
+            # both insert. A constraint cannot be raced.
+            models.UniqueConstraint(
+                fields=["conversation", "content_hash"],
+                name="unique_document_per_conversation",
+            ),
+        ]
+
+    def file_path(self) -> Path:
+        """Where the uploaded bytes live on disk.
+
+        Named after the row's id, not the user's filename: two people
+        uploading "report.pdf" must not overwrite each other, and a
+        filename arriving over HTTP is not something to trust as a path.
+        """
+        return Path(settings.UPLOAD_DIR) / f"{self.id}{Path(self.filename).suffix.lower()}"
 
     def __str__(self) -> str:
         return f"{self.filename} ({self.status})"

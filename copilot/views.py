@@ -1,17 +1,26 @@
 """HTTP API.
 
-Endpoints are thin: parse, delegate, serialise. The work lives in
+Endpoints are thin: validate, delegate, serialise. The work lives in
 copilot/ingest (extraction, chunking, embedding) and copilot/agent (the
 graph and its tools), so each boundary can be tested without starting a
-web server.
+web server. Nothing in this file imports LangGraph.
 """
 
+from pathlib import Path
+
 from django.conf import settings
-from django.db import connection
-from rest_framework.decorators import api_view
+from django.db import IntegrityError, connection
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from copilot.models import Ad, Document
+from copilot import tasks
+from copilot.ingest.extract import SUPPORTED_SUFFIXES
+from copilot.ingest.pipeline import hash_bytes, ingest_document
+from copilot.models import Ad, Conversation, Document
+from copilot.serializers import ConversationSerializer, DocumentSerializer
 
 
 @api_view(["GET"])
@@ -49,3 +58,121 @@ def health(request):
     checks["anthropic_key_present"] = bool(settings.ANTHROPIC_API_KEY)
 
     return Response({"ok": ok, **checks}, status=200 if ok else 503)
+
+
+# --- conversations ----------------------------------------------------
+
+@api_view(["GET", "POST"])
+def conversations(request):
+    """List chats, or start one.
+
+    A conversation's id is also the thread_id handed to LangGraph, so
+    creating one here is what gives the agent somewhere to keep its state.
+    """
+    if request.method == "POST":
+        title = (request.data.get("title") or "New conversation").strip()[:255]
+        conversation = Conversation.objects.create(title=title)
+        return Response(ConversationSerializer(conversation).data,
+                        status=status.HTTP_201_CREATED)
+
+    return Response(ConversationSerializer(
+        Conversation.objects.all(), many=True).data)
+
+
+@api_view(["GET"])
+def conversation_detail(request, pk):
+    conversation = get_object_or_404(Conversation, pk=pk)
+    return Response(ConversationSerializer(conversation).data)
+
+
+# --- documents --------------------------------------------------------
+
+@api_view(["GET", "POST"])
+@parser_classes([MultiPartParser, FormParser])
+def documents(request):
+    """Upload a document, or list the ones in a chat.
+
+    The upload returns as soon as the bytes are on disk. Extraction,
+    chunking and embedding happen on a background thread, because a
+    200-page PDF takes tens of seconds and a browser will not wait.
+    """
+    if request.method == "GET":
+        queryset = Document.objects.all()
+        conversation_id = request.query_params.get("conversation_id")
+        if conversation_id:
+            queryset = queryset.filter(conversation_id=conversation_id)
+        return Response(DocumentSerializer(queryset, many=True).data)
+
+    upload = request.FILES.get("file")
+    if upload is None:
+        return _error("Attach a file in the 'file' field.")
+
+    conversation_id = request.data.get("conversation_id")
+    if not conversation_id:
+        return _error("conversation_id is required: a document belongs to a chat.")
+    try:
+        conversation = Conversation.objects.get(pk=conversation_id)
+    except (Conversation.DoesNotExist, ValueError, TypeError):
+        return _error(f"No conversation with id {conversation_id}.",
+                      status.HTTP_404_NOT_FOUND)
+
+    # Trust nothing from the upload: take only the basename, so a filename
+    # like "../../etc/passwd" cannot escape the upload directory.
+    filename = Path(str(upload.name)).name[:512]
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        return _error(
+            f"{suffix or 'That file type'} is not supported. "
+            f"Upload a PDF, .txt or .md file."
+        )
+
+    if upload.size > settings.MAX_UPLOAD_BYTES:
+        return _error(
+            f"File is {upload.size / 1_048_576:.1f}MB; the limit is "
+            f"{settings.MAX_UPLOAD_BYTES // 1_048_576}MB.",
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+
+    data = upload.read()
+    content_hash = hash_bytes(data)
+
+    existing = Document.objects.filter(
+        conversation=conversation, content_hash=content_hash
+    ).first()
+    if existing:
+        return Response(
+            {"detail": f"This file is already in this chat as "
+                       f"'{existing.filename}'.",
+             "document": DocumentSerializer(existing).data},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    try:
+        document = Document.objects.create(
+            conversation=conversation, filename=filename,
+            content_hash=content_hash,
+        )
+    except IntegrityError:
+        # The check above lost a race with a simultaneous upload. The
+        # constraint caught it, which is why the constraint exists.
+        return Response({"detail": "This file is already in this chat."},
+                        status=status.HTTP_409_CONFLICT)
+
+    path = document.file_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+    tasks.submit(ingest_document, str(document.id))
+
+    return Response(DocumentSerializer(document).data,
+                    status=status.HTTP_202_ACCEPTED)
+
+
+@api_view(["GET"])
+def document_detail(request, pk):
+    """Poll this to watch status go processing -> ready or failed."""
+    return Response(DocumentSerializer(get_object_or_404(Document, pk=pk)).data)
+
+
+def _error(detail: str, code: int = status.HTTP_400_BAD_REQUEST) -> Response:
+    return Response({"detail": detail}, status=code)
