@@ -26,3 +26,7 @@ langsmith==0.2.10
 # --- tests -------------------------------------------------------------
 pytest==8.3.4
 pytest-django==4.9.0
+# Builds PDFs: the sample brand guide, and the fixtures the extraction
+# tests read. Writing PDFs by hand to test reading them is not a trade
+# worth making.
+reportlab==4.2.5

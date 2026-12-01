@@ -1,0 +1,17 @@
+# Without this, git on Windows applies LF -> CRLF conversion to the sample
+# PDF and corrupts it: the file checks out byte-different from the file that
+# was committed, and pypdf then fails to read it. A reviewer cloning on
+# Windows would hit that, and nobody committing on Linux would ever see it.
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.ico   binary
+
+# Normalise source files to LF in the repository. They still check out with
+# native endings on Windows.
+*.py    text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.json  text eol=lf
+*.txt   text eol=lf
+*.ini   text eol=lf

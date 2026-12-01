@@ -8,6 +8,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential curl && rm -rf /var/lib/apt/lists/*
 
+# PyTorch BEFORE the other requirements, from its CPU-only index.
+#
+# sentence-transformers depends on torch, and torch's default wheel on PyPI
+# bundles the whole NVIDIA CUDA runtime -- about 6GB of GPU libraries. We
+# embed on the CPU, so none of it is ever loaded. Installing the CPU build
+# first means pip already has a satisfied torch when it reaches
+# requirements.txt, so the CUDA packages are never pulled at all.
+#
+# This one line is the difference between a 10.5GB image and roughly 2GB.
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

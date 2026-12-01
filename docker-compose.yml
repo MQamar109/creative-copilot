@@ -37,13 +37,17 @@ services:
       - uploads:/srv/uploads
     # migrate is idempotent; seed_ads is a no-op once the table has rows.
     # So `docker compose up` works on a fresh clone and on a restart.
+    #
+    # Every continuation line below must sit at the SAME indentation. YAML's
+    # folded scalar (>) only joins lines with spaces while they are equally
+    # indented -- indent one further and it keeps the newline, which turned
+    # the gunicorn flags into separate shell commands and left the server
+    # bound to 127.0.0.1 inside the container, unreachable from the host.
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py seed_ads &&
-             gunicorn config.wsgi:application
-               --bind 0.0.0.0:8000
-               --workers 1 --threads 8
-               --timeout 120 --access-logfile -"
+      python manage.py seed_ads &&
+      gunicorn config.wsgi:application --bind 0.0.0.0:8000
+      --workers 1 --threads 8 --timeout 120 --access-logfile -"
 
 volumes:
   pgdata:
