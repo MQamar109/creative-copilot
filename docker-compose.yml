@@ -1,0 +1,50 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://copilot:copilot@db:5432/copilot
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Source is mounted so edits take effect without a rebuild. uploads
+      # is a named volume so uploaded files survive a container restart.
+      - ./config:/srv/config
+      - ./copilot:/srv/copilot
+      - ./evals:/srv/evals
+      - ./tests:/srv/tests
+      - ./samples:/srv/samples
+      - ./web:/srv/web
+      - uploads:/srv/uploads
+    # migrate is idempotent; seed_ads is a no-op once the table has rows.
+    # So `docker compose up` works on a fresh clone and on a restart.
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py seed_ads &&
+             gunicorn config.wsgi:application
+               --bind 0.0.0.0:8000
+               --workers 1 --threads 8
+               --timeout 120 --access-logfile -"
+
+volumes:
+  pgdata:
+  uploads:
