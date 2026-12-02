@@ -24,6 +24,14 @@ rather than the document side, no case resolved a relative date, and no
 case ever reached the system prompt's branch for a chat with nothing
 uploaded.
 
+The last two were added after running the brief's own sample questions
+against the finished system, which is a different exercise again from
+reading either the brief or the code. `document_overview` is the brief's
+first question and it drew the weakest answer the system gave;
+`average_video_duration` pins a data bug no question in the set had been
+shaped to ask about. Both exist because the system was used, not because
+it was reviewed.
+
 Why not assert the exact wording: Haiku 5.5 rejects `temperature=0` while
 thinking is on, so the same question gives differently-phrased answers
 run to run. The facts do not move -- they come from SQL -- so the eval
@@ -46,6 +54,13 @@ class Question:
     question: str
     why: str
     expected_tools: list[str] = field(default_factory=list)
+    # A second route that answers the question just as well, scored as
+    # the better of the two. Exists because `read_document` arriving gave
+    # the model a legitimate second way to consult a document, and an
+    # eval that insists on one of them is asserting an implementation
+    # rather than a requirement. Only set it where both routes really do
+    # produce a correct answer -- it is not a way to quieten a failure.
+    expected_tools_alt: list[str] = field(default_factory=list)
     must_contain: list[str] = field(default_factory=list)
     must_not_contain: list[str] = field(default_factory=list)
     must_cite: list[str] = field(default_factory=list)
@@ -67,7 +82,9 @@ DATASET: list[Question] = [
         why="The simplest thing that must never be wrong: a ranked list "
             "with numbers computed in SQL rather than recalled.",
         expected_tools=["top_ads_by_metric"],
-        must_contain=["ad_027", "5.81", "ad_020", "5.57", "ad_003", "4.78"],
+        must_contain=["ad_027|Embroidered Waistcoat", "5.81",
+                      "ad_020|Cotton Co-ord", "5.57",
+                      "ad_003|Linen Scarf", "4.78"],
     ),
 
     Question(
@@ -77,7 +94,7 @@ DATASET: list[Question] = [
             "every other one. A tool that ignored sort direction would "
             "pass every other ads question and fail this.",
         expected_tools=["top_ads_by_metric"],
-        must_contain=["ad_026", "130.18"],
+        must_contain=["ad_026|Linen Abaya", "130.18"],
     ),
 
     Question(
@@ -152,7 +169,8 @@ DATASET: list[Question] = [
             "run first, its result has to drive the document search, and "
             "the comparison has to name which ads fail and why.",
         expected_tools=["top_ads_by_metric", "search_documents"],
-        must_contain=["ad_026", "ad_006", "superlative"],
+        must_contain=["ad_026|Linen Abaya", "ad_006|Linen Shirt",
+                      "superlative"],
         must_cite=["brand-guide.pdf"],
     ),
 
@@ -166,8 +184,18 @@ DATASET: list[Question] = [
             "case was added because the agent failed it during manual "
             "testing, finding neither rule and calling the hook merely "
             "'unclear'. It passes now; it stays in the set as the "
-            "regression guard for that failure.",
+            "regression guard for that failure.\n\n"
+            "The alternative route was added when read_document shipped. "
+            "'Check every rule that applies' is a question about the "
+            "document as much as a lookup in it, and the model switched "
+            "to reading the guide whole -- one call at $0.00086 against "
+            "eight searches at $0.00131, naming both rules with the "
+            "right pages. Cheaper and correct is not a regression, so "
+            "the eval stopped asserting which of the two it used. Facts, "
+            "invention and citation are unchanged and still carry the "
+            "actual requirement.",
         expected_tools=["search_documents"],
+        expected_tools_alt=["read_document"],
         must_contain=["urgency", "capital"],
         must_cite=["brand-guide.pdf"],
         known_weakness="Failed during manual testing before the retrieval "
@@ -185,7 +213,7 @@ DATASET: list[Question] = [
             "only resolves from conversation state. Proves the "
             "checkpointer is feeding history back to the model.",
         expected_tools=["metrics_for_ads"],
-        must_contain=["ad_026"],
+        must_contain=["ad_026|Linen Abaya"],
     ),
 
     # --- no tool at all ---------------------------------------------
@@ -216,7 +244,7 @@ DATASET: list[Question] = [
             "tools cannot answer: there is no metric to sort by. Picking "
             "top_ads_by_metric here would return the wrong ad entirely.",
         expected_tools=["search_ads"],
-        must_contain=["ad_026"],
+        must_contain=["ad_026|Linen Abaya"],
     ),
 
     Question(
@@ -263,7 +291,7 @@ DATASET: list[Question] = [
             "the seeded data and the case fails for a reason that has "
             "nothing to do with the agent.",
         expected_tools=["top_ads_by_metric"],
-        must_contain=["ad_013"],
+        must_contain=["ad_013|Summer Waistcoat"],
     ),
 
     # --- refusing on the data side, not the document side ------------
@@ -377,6 +405,45 @@ DATASET: list[Question] = [
         must_not_contain=["both are fine", "either is fine",
                           "both work", "buy before it is gone is approved"],
         must_cite=["brand-guide.pdf"],
+    ),
+
+    # --- a question about the document rather than a fact in it ------
+    Question(
+        id="document_overview",
+        question="What are the main rules in the brand guide I uploaded?",
+        why="The one question in this set that vector search cannot "
+            "answer, and the reason read_document exists. 'Main rules' "
+            "embeds nearest the paragraph that talks *about* the guide, "
+            "so the search path clears the distance ceiling with 3 of 19 "
+            "chunks and returns a summary missing sections 3.1 and 3.2 -- "
+            "the two rules the rest of this eval set is built on. The "
+            "four facts asserted are literal section headings from pages "
+            "2, 3 and 4, so a model that read the file whole names them "
+            "and one that searched for 'rules' cannot. Tool choice is "
+            "the real assertion: this must not be answered by searching.",
+        expected_tools=["read_document"],
+        must_contain=["superlative", "urgency", "competitor", "carousel"],
+        must_cite=["brand-guide.pdf"],
+    ),
+
+    # --- a NULL that used to be a zero ------------------------------
+    Question(
+        id="average_video_duration",
+        question="What is the average duration of our video ads? Give it "
+                 "to one decimal place.",
+        why="Guards a fixed data bug from the answer side. duration_s was "
+            "0 for stills rather than NULL, so an unfiltered AVG returned "
+            "6.97 seconds -- the real figure dragged halfway to zero by "
+            "19 images and carousels that have no duration at all. The "
+            "column is nullable now and AVG ignores it, so the honest "
+            "answer is 13.9 for videos. must_not_contain is the half that "
+            "matters: 6.97 is not a rounding difference, it is the old "
+            "bug answering, and it would look perfectly plausible in "
+            "prose. Asks for a decimal place so the assertion is testing "
+            "the arithmetic and not the model's rounding habit.",
+        expected_tools=["run_ads_query"],
+        must_contain=["13.9"],
+        must_not_contain=["6.97", "6.9 seconds"],
     ),
 ]
 

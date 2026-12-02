@@ -62,7 +62,7 @@ ADS = [
          impressions=100_000, clicks=2_000, purchases=100,
          spend=Decimal("20000.00"), revenue=Decimal("60000.00")),
     dict(ad_id="ad_b", ad_name="Cotton Shirt Image v2", campaign="Alpha",
-         format="image", duration_s=0, hook="Three fabrics, one price",
+         format="image", duration_s=None, hook="Three fabrics, one price",
          cta="Learn more", launched_on=date(2026, 2, 10),
          impressions=50_000, clicks=2_500, purchases=40,
          spend=Decimal("10000.00"), revenue=Decimal("50000.00")),

@@ -133,7 +133,11 @@ def generate(today: date) -> list[Ad]:
                     f"{fmt.title()} v{rng.randint(1, 3)}",
             campaign=rng.choice(CAMPAIGNS),
             format=fmt,
-            duration_s=rng.choice([6, 10, 15, 20, 30]) if fmt in ("video", "story") else 0,
+            # NULL for stills, not 0 -- see the field on the model. The
+            # branch consumes no random numbers for a still, so adding
+            # formats here cannot shift the rest of the seeded data.
+            duration_s=(rng.choice([6, 10, 15, 20, 30])
+                        if fmt in ("video", "story") else None),
             hook=hook,
             cta=rng.choice(CTAS),
             launched_on=launched_on,

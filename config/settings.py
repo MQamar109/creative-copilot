@@ -178,6 +178,19 @@ EMBEDDING_DIM = 384
 RETRIEVAL_TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "8"))
 RETRIEVAL_MAX_DISTANCE = float(os.environ.get("RETRIEVAL_MAX_DISTANCE", "0.60"))
 
+# The ceiling on `read_document`, which returns a document whole instead
+# of searching it (copilot/retrieval/search.py). Above this the tool
+# returns nothing and says to search, because a truncated document
+# presented as the document is the failure it exists to prevent.
+#
+# 40,000 characters is about 10,000 tokens, or roughly 25 pages of the
+# sample guide's density -- a third of a Haiku turn's input at the cheap
+# tier, and comfortably inside the 200k context. The sample guide is
+# 6,171. A number this far above the real file is deliberate: the cap is
+# here to stop a pathological upload, not to second-guess normal ones.
+DOCUMENT_READ_MAX_CHARACTERS = int(
+    os.environ.get("DOCUMENT_READ_MAX_CHARACTERS", "40000"))
+
 # Chunking, in characters. 2000 was the first guess and it was wrong: the
 # five-page brand guide became five chunks, one per page, and a chunk
 # holding six unrelated rules embeds as a blur that matches everything
