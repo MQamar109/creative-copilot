@@ -13,6 +13,7 @@ the conversation's UUID. The conversation id IS the thread id, so a
 restart loses nothing and there is one identifier rather than two.
 """
 
+import logging
 import threading
 from urllib.parse import quote
 
@@ -22,6 +23,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
+from langsmith.run_helpers import get_current_run_tree
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -32,9 +34,31 @@ from copilot.agent.tools.ads import ADS_TOOLS
 from copilot.agent.tools.documents import build_search_documents
 from copilot.models import Document, ModelCall
 
+log = logging.getLogger(__name__)
+
 _pool: ConnectionPool | None = None
 _checkpointer: PostgresSaver | None = None
 _lock = threading.Lock()
+
+
+def _tag_cost(call) -> None:
+    """Put our own cost figure on the current trace span.
+
+    LangSmith prices a run from its own table, which will not know a model
+    released this month -- so a Haiku 5.5 trace shows nothing, or a guess.
+    budget.py already has the exact number, so the trace carries that.
+
+    Every failure here is swallowed deliberately. Observability going
+    wrong must not fail a chat turn: the answer is the product, the trace
+    is a convenience, and a tracing bug taking the chat down with it would
+    be the worst possible trade.
+    """
+    try:
+        run = get_current_run_tree()
+        if run is not None:
+            run.add_metadata({"cost_usd": float(call.cost_usd)})
+    except Exception:  # noqa: BLE001 - see docstring
+        log.debug("could not attach cost to the trace", exc_info=True)
 
 
 def _dsn() -> str:
@@ -132,7 +156,7 @@ def build_graph(conversation_id, checkpointer=None, document_names=None):
         }])
 
         reply = llm.invoke([system, *state["messages"]])
-        budget.record(settings.ANTHROPIC_MODEL, reply, conversation_id)
+        _tag_cost(budget.record(settings.ANTHROPIC_MODEL, reply, conversation_id))
         return {"messages": [reply]}
 
     def should_continue(state: MessagesState):
@@ -163,15 +187,26 @@ def run_turn(conversation, text: str, checkpointer=None) -> dict:
     sees that the agent chose `search_documents` rather than taking the
     answer's word for it, and it is what the UI shows under each reply.
     """
-    graph = build_graph(
-        conversation.id,
-        checkpointer=checkpointer,
-        document_names=_ready_document_names(conversation.id),
-    )
+    documents = _ready_document_names(conversation.id)
+    graph = build_graph(conversation.id, checkpointer=checkpointer,
+                        document_names=documents)
     config = {
         "configurable": {"thread_id": str(conversation.id)},
         # Two nodes per lap, plus the final answer.
         "recursion_limit": settings.AGENT_MAX_ITERATIONS * 2 + 1,
+        # Trace labelling. thread_id above already groups a conversation's
+        # turns in LangSmith; this is what makes an individual trace
+        # legible without opening it -- which chat, which model, and
+        # whether the chat had any documents to search at all, which is
+        # the first thing to check when an answer cites nothing.
+        "run_name": "chat_turn",
+        "tags": ["creative-copilot", f"model:{settings.ANTHROPIC_MODEL}"],
+        "metadata": {
+            "conversation_id": str(conversation.id),
+            "model": settings.ANTHROPIC_MODEL,
+            "effort": settings.LLM_EFFORT,
+            "documents_available": len(documents),
+        },
     }
 
     before = graph.get_state(config)

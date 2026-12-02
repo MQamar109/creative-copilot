@@ -58,6 +58,12 @@ def health(request):
 
     checks["model"] = settings.ANTHROPIC_MODEL
     checks["anthropic_key_present"] = bool(settings.ANTHROPIC_API_KEY)
+    # Reported because tracing is silently off when the key is missing, and
+    # "I switched it on but no traces appeared" is otherwise a ten-minute
+    # mystery. Not part of `ok`: tracing is observability, and a demo with
+    # no LangSmith key is still a working application.
+    checks["tracing"] = settings.LANGSMITH_TRACING
+    checks["tracing_project"] = settings.LANGSMITH_PROJECT
 
     return Response({"ok": ok, **checks}, status=200 if ok else 503)
 
