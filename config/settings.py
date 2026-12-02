@@ -32,13 +32,23 @@ INSTALLED_APPS = [
 # No auth, sessions or admin: this demo has no users to authenticate.
 # Per-user data separation is listed in the README as a known limitation.
 MIDDLEWARE = [
+    # Serves the built frontend. Without it the React bundle 404s under
+    # gunicorn: django.contrib.staticfiles only serves files under
+    # `runserver`, so the app would work in development and show a blank
+    # page in Docker -- the worst shape a bug can take.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
+# No project templates: the page is build output, served as a file. APP_DIRS
+# is on for DRF alone, whose browsable API lives in its own app templates.
+# With it off, opening any /api/ URL in a browser answered 500
+# (TemplateDoesNotExist: rest_framework/api.html) while curl was fine --
+# which is exactly the endpoint a reviewer clicks first.
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates",
-              "DIRS": [BASE_DIR / "web"], "APP_DIRS": False, "OPTIONS": {}}]
+              "DIRS": [], "APP_DIRS": True, "OPTIONS": {}}]
 
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://copilot:copilot@db:5432/copilot"
@@ -46,9 +56,30 @@ DATABASE_URL = os.environ.get(
 DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-STATIC_URL = "static/"
-STATICFILES_DIRS = [BASE_DIR / "web"] if (BASE_DIR / "web").exists() else []
 USE_TZ = True
+
+# --- the built frontend -----------------------------------------------
+# Two places, because the same Django serves both situations: the Docker
+# image receives the compiled bundle at /srv/frontend from the Node build
+# stage, while a developer who ran `npm run build` by hand has it under
+# web/dist. Whichever exists is used; if neither does, the API still works
+# and `/` explains how to build the page (see copilot/views.py).
+#
+# Note what is NOT listed: web/ itself. docker-compose mounts the source
+# there for live Python reload, and serving that directory would publish
+# src/, package.json and node_modules under /static/.
+STATIC_URL = "static/"
+FRONTEND_CANDIDATES = [BASE_DIR / "frontend", BASE_DIR / "web" / "dist"]
+FRONTEND_DIR = next((p for p in FRONTEND_CANDIDATES if p.is_dir()), None)
+STATICFILES_DIRS = [FRONTEND_DIR] if FRONTEND_DIR else []
+STATIC_ROOT = BASE_DIR / ".static"
+
+# Serve straight from STATICFILES_DIRS rather than requiring a
+# `collectstatic` pass first. The cost is no hashed-filename manifest,
+# which a single-page demo does not need; the gain is that `docker compose
+# up` and a local `npm run build` behave identically with no extra step.
+WHITENOISE_USE_FINDERS = True
+WHITENOISE_AUTOREFRESH = DEBUG
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [

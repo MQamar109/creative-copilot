@@ -1,3 +1,19 @@
+# --- frontend ----------------------------------------------------------
+# The React bundle is compiled here and copied into the Python image as
+# static files. Node never reaches the final image and nobody running this
+# project needs npm installed: `docker compose up` is still the only
+# command. package.json is copied before the sources so a change to a
+# component does not re-run `npm ci`.
+FROM node:22-alpine AS frontend
+
+WORKDIR /ui
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+
+# --- application -------------------------------------------------------
 FROM python:3.11-slim
 
 WORKDIR /srv
@@ -30,6 +46,11 @@ RUN python -c "from sentence_transformers import SentenceTransformer; \
 SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 
 COPY . .
+
+# Deliberately not into /srv/web: docker-compose mounts the host's web/
+# directory there for live editing, and a mount would hide a build placed
+# inside it. config/settings.py looks here first.
+COPY --from=frontend /ui/dist /srv/frontend
 
 EXPOSE 8000
 
