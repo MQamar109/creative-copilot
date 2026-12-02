@@ -13,6 +13,7 @@ the conversation's UUID. The conversation id IS the thread id, so a
 restart loses nothing and there is one identifier rather than two.
 """
 
+import json
 import logging
 import threading
 from urllib.parse import quote
@@ -222,10 +223,25 @@ def run_turn(conversation, text: str, checkpointer=None) -> dict:
     answers = [_answer_text(m) for m in fresh
                if isinstance(m, AIMessage) and _answer_text(m)]
 
+    # Which documents the search actually returned this turn. Reported
+    # because it is the only way to tell a correct citation from a
+    # convincing one: a filename in the answer that is not in this list
+    # was invented, and the eval set checks exactly that.
+    sources: list[str] = []
+    for message in fresh:
+        if isinstance(message, ToolMessage) and message.name == "search_documents":
+            try:
+                for hit in json.loads(str(message.content)):
+                    if hit.get("source"):
+                        sources.append(hit["source"])
+            except (ValueError, TypeError, AttributeError):
+                log.debug("could not read sources from a tool result")
+
     turn_calls = ModelCall.objects.filter(id__gt=spent_before)
     return {
         "answer": answers[-1] if answers else "",
         "tool_calls": tool_calls,
+        "sources": sorted(set(sources)),
         "model_calls": turn_calls.count(),
         "usage": {
             "input_tokens": sum(c.input_tokens for c in turn_calls),

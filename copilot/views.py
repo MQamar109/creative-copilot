@@ -166,6 +166,7 @@ def messages(request, pk):
         "conversation_id": str(conversation.id),
         "answer": turn["answer"],
         "tool_calls": turn["tool_calls"],
+        "sources": turn["sources"],
         "model_calls": turn["model_calls"],
         "usage": turn["usage"],
         "cost_usd": round(float(turn["cost_usd"]), 8),
