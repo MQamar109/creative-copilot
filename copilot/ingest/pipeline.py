@@ -9,8 +9,10 @@ user never learns why.
 
 import hashlib
 import logging
-from pathlib import Path
+from datetime import timedelta
+from pathlib import Path, PureWindowsPath
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from langsmith import traceable
@@ -76,9 +78,24 @@ def _path_input(inputs: dict) -> dict:
     The default would ship an absolute path -- user account and directory
     layout included -- to a third-party service on every upload. The
     filename is the part anyone debugging actually needs.
+
+    `PureWindowsPath` and not `Path`, which is the whole point of this
+    being three lines instead of one. `Path` is `PosixPath` in the
+    container, and PosixPath does not treat a backslash as a separator --
+    so a Windows-shaped path handed to it comes back *entirely unchanged*
+    and the leak this function exists to prevent happens anyway. The test
+    for it passed on the developer's Windows machine and failed in Docker,
+    where the app actually runs.
+    `PureWindowsPath` splits on both separators, so the result does not
+    depend on which platform is asking. A privacy control should not.
+
+    The trade: a POSIX filename containing a literal backslash is legal
+    and would be truncated here. In a trace label that is the right way
+    round -- a clipped name costs a debugger a moment, a leaked home
+    directory cannot be taken back.
     """
     path = inputs.get("path")
-    return {"file": Path(path).name if path else None}
+    return {"file": PureWindowsPath(str(path)).name if path else None}
 
 
 @traceable(run_type="parser", name="extract_text",
@@ -168,3 +185,52 @@ def _fail(document: Document, message: str) -> None:
         error=message[:2000],
         processed_at=timezone.now(),
     )
+
+
+def release_stuck_documents(*, everything_in_flight: bool = False) -> int:
+    """Fail documents whose ingestion job no longer exists.
+
+    The pipeline above turns every exception into status=failed, so a row
+    can only be left on "processing" when the process itself died -- a
+    container restart, an OOM kill, a stop in the middle of embedding.
+    Nothing then ever writes to that row again. It stays "processing"
+    forever, the browser polls it forever, and a dead job is indis-
+    tinguishable from a slow one.
+
+    Two callers, because there are two different truths:
+
+    `everything_in_flight=True` is for server start-up. The ingestion pool
+    lives inside this process (copilot/tasks.py), so at the moment the
+    server boots there is no running job anywhere, by construction --
+    every row still marked "processing" is orphaned regardless of age.
+    That is why this is called from wsgi.py and not from AppConfig.ready:
+    ready() also runs for `manage.py` commands and for the test suite,
+    where it would sweep the developer's real database.
+
+    The default is the age-based pass, for a process that is still alive
+    but lost a thread. It is called while listing documents, which is
+    exactly when someone is waiting on one, so the state repairs itself
+    without a scheduler to run and explain.
+
+    Returns the number of rows released, so a caller can log or test it.
+    """
+    stuck = Document.objects.filter(status=Document.Status.PROCESSING)
+    if everything_in_flight:
+        reason = ("Processing was interrupted when the server restarted. "
+                  "Please upload the file again.")
+    else:
+        cutoff = timezone.now() - timedelta(
+            seconds=settings.INGEST_TIMEOUT_SECONDS)
+        stuck = stuck.filter(uploaded_at__lt=cutoff)
+        reason = (f"Processing did not finish within "
+                  f"{settings.INGEST_TIMEOUT_SECONDS // 60} minutes and was "
+                  f"abandoned. Please upload the file again.")
+
+    released = stuck.update(
+        status=Document.Status.FAILED,
+        error=reason,
+        processed_at=timezone.now(),
+    )
+    if released:
+        log.warning("released %d document(s) stuck on processing", released)
+    return released

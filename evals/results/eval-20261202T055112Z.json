@@ -1,0 +1,50 @@
+{
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "ran_at": "20261202T055112Z",
+  "elapsed_s": 21.6,
+  "bars": {
+    "tool_choice": 1.0,
+    "facts": 0.9,
+    "no_invention": 1.0,
+    "citation": 0.9
+  },
+  "means": {
+    "tool_choice": 1.0,
+    "facts": 1.0,
+    "no_invention": 1.0,
+    "citation": 1.0
+  },
+  "passed": 1,
+  "total": 1,
+  "cost_usd": 0.000241,
+  "stopped_early": null,
+  "results": [
+    {
+      "id": "no_documents_uploaded",
+      "question": "What does our brand guide say about video length?",
+      "answer": "The uploaded documents don't cover video length. No brand guide or other documents have been uploaded to this chat yet, so I can't tell you what it says. If you upload the guide, I can check it for video length rules.",
+      "tools_called": [
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00024106,
+      "passed": true,
+      "known_weakness": "The expectation here was wrong on the first run and has been changed; the history matters more than the pass.\n\nIt originally expected NO tool call, on the reading that a model told nothing is uploaded should simply say so. The agent searched the empty index first and then answered: 'No brand guide or other document has been uploaded to this chat, so I can't tell you what it says about video length.' Nothing invented, nothing cited, the right answer.\n\nSo the assertion was changed, not the agent -- and the reason is not that it was failing. The prompt tells the model to SAY that nothing is uploaded; it never tells it not to look. Checking the index instead of trusting a sentence in its own prompt is better behaviour, and an eval that punished it would be asserting a promise this system never made. What the case is really for is must_not_contain: the six-to-thirty-second rule is in the model's training data as surely as in the PDF, and reciting it from a document this chat cannot see is the failure that matters.",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "nothing required",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    }
+  ]
+}

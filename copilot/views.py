@@ -20,7 +20,8 @@ from rest_framework.response import Response
 
 from copilot import tasks
 from copilot.ingest.extract import SUPPORTED_SUFFIXES
-from copilot.ingest.pipeline import hash_bytes, ingest_document
+from copilot.ingest.pipeline import (hash_bytes, ingest_document,
+                                     release_stuck_documents)
 from copilot.models import Ad, Conversation, Document
 from copilot.retrieval.search import search as retrieval_search
 from copilot.serializers import ConversationSerializer, DocumentSerializer
@@ -188,6 +189,11 @@ def documents(request):
     200-page PDF takes tens of seconds and a browser will not wait.
     """
     if request.method == "GET":
+        # The browser polls this while anything is processing, which makes
+        # it the right place to notice a job that died. One UPDATE that
+        # normally touches no rows, run exactly when somebody is waiting.
+        release_stuck_documents()
+
         queryset = Document.objects.all()
         conversation_id = request.query_params.get("conversation_id")
         if conversation_id:

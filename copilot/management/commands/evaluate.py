@@ -82,6 +82,17 @@ class Command(BaseCommand):
             ("best_campaign", "New Arrivals Launch",
              "SELECT campaign FROM ads GROUP BY campaign "
              "ORDER BY SUM(revenue)/NULLIF(SUM(spend),0) DESC LIMIT 1"),
+            # The date-filtered case. Checked here because it is the most
+            # fragile answer in the set: it depends not only on the seed
+            # but on which rows fall inside one month, so a reseed can
+            # move it without moving any of the totals above.
+            ("november_only", "ad_013",
+             "SELECT ad_id FROM ads "
+             "WHERE launched_on BETWEEN '2026-11-01' AND '2026-11-30' "
+             "ORDER BY revenue/NULLIF(spend,0) DESC LIMIT 1"),
+            ("find_by_name", "ad_026",
+             "SELECT ad_id FROM ads WHERE ad_name ILIKE '%Linen Abaya%' "
+             "AND format = 'video' LIMIT 1"),
         ]
         failures = 0
         with connection.cursor() as cur:
@@ -111,6 +122,11 @@ class Command(BaseCommand):
         Not through the upload endpoint: that returns immediately and
         processes on a thread, and an eval that raced its own fixture
         would fail at random.
+
+        Skipped for a question with `documents=False`, which is how the
+        set reaches the system prompt's no-uploads branch. Without that,
+        every conversation here has the guide and the branch is never
+        executed by the suite at all.
         """
         source = GUIDE.read_bytes()
         document = Document.objects.create(
@@ -222,7 +238,8 @@ class Command(BaseCommand):
             chain, place = chain_of.get(question.id, (None, 0))
             if chain is None:
                 conversation = Conversation.objects.create(title=question.id)
-                self.prepare_documents(conversation)
+                if question.documents:
+                    self.prepare_documents(conversation)
             elif chain in conversations:
                 conversation = conversations[chain]
             else:
@@ -237,7 +254,8 @@ class Command(BaseCommand):
                         f"not in this run."))
                     continue
                 conversation = Conversation.objects.create(title=question.id)
-                self.prepare_documents(conversation)
+                if question.documents:
+                    self.prepare_documents(conversation)
                 conversations[chain] = conversation
 
             self.stdout.write(f"  {question.id} ... ", ending="")

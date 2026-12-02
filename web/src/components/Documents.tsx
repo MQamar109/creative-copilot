@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { ApiError, type Document } from "../api";
 import { useDocuments, useUpload } from "../hooks";
@@ -24,27 +25,71 @@ export default function Documents({
   const upload = useUpload(conversationId);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
 
   const rows = documents.data ?? [];
   const working = rows.filter((d) => d.status === "processing").length;
 
+  /**
+   * Announce the end of an ingest, once.
+   *
+   * The panel already shows the status, but it is a dropdown nobody has
+   * open while they wait -- and a document that failed after a minute of
+   * processing is exactly the thing a person needs told rather than left
+   * to discover. Previous statuses are kept in a ref so only a real
+   * transition speaks, not every poll.
+   */
+  const seen = useRef(new Map<string, Document["status"]>());
+  useEffect(() => {
+    for (const doc of rows) {
+      const before = seen.current.get(doc.id);
+      seen.current.set(doc.id, doc.status);
+      if (before !== "processing" || doc.status === "processing") continue;
+
+      if (doc.status === "ready") {
+        toast.success(`${doc.filename} is ready`, {
+          description: `${doc.chunk_count} passages indexed${
+            doc.page_count ? ` from ${doc.page_count} pages` : ""
+          }. You can ask about it now.`,
+        });
+      } else {
+        toast.error(`${doc.filename} could not be processed`, {
+          description: doc.error || "Try uploading it again.",
+          duration: 10_000,
+        });
+      }
+    }
+  }, [rows]);
+
+  // Each chat has its own documents, so the memory of what was already
+  // announced must not follow you into another conversation.
+  useEffect(() => {
+    seen.current.clear();
+  }, [conversationId]);
+
   const choose = async (file: File | undefined) => {
     if (!file) return;
-    setProblem(null);
     try {
       await upload.mutateAsync(file);
+      toast.success(`${file.name} uploaded`, {
+        description: "Extracting and indexing it now.",
+      });
       setOpen(true);
     } catch (error) {
-      // 409 means this exact file is already in this chat, which is not a
-      // failure worth a red banner -- the document the user wanted is there.
-      setProblem(
-        error instanceof ApiError && error.status === 409
-          ? "That file is already in this chat."
-          : error instanceof Error
-            ? error.message
-            : "Upload failed.",
-      );
+      if (error instanceof ApiError && error.status === 409) {
+        // Not a failure: the document they wanted is already here. Said
+        // plainly rather than in red, and the panel is opened so they can
+        // see it sitting there.
+        toast.info("That file is already in this chat", {
+          description: `${file.name} was uploaded before. Open the document list to see it.`,
+        });
+        setOpen(true);
+      } else {
+        toast.error("Upload failed", {
+          description:
+            error instanceof Error ? error.message : "Please try again.",
+          duration: 10_000,
+        });
+      }
     } finally {
       if (input.current) input.current.value = "";
     }
@@ -98,12 +143,6 @@ export default function Documents({
           </button>
         )}
       </div>
-
-      {problem && (
-        <p className="absolute right-0 z-10 mt-1.5 max-w-xs rounded-lg border border-amber-500/30 bg-ink-850 px-3 py-2 text-[12px] text-amber-200 shadow-lg">
-          {problem}
-        </p>
-      )}
 
       {open && rows.length > 0 && (
         <ul className="rise absolute right-0 z-10 mt-1.5 w-80 space-y-1 rounded-xl border border-ink-700 bg-ink-850 p-1.5 shadow-xl">
