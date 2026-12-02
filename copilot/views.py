@@ -3,7 +3,8 @@
 Endpoints are thin: validate, delegate, serialise. The work lives in
 copilot/ingest (extraction, chunking, embedding) and copilot/agent (the
 graph and its tools), so each boundary can be tested without starting a
-web server. Nothing in this file imports LangGraph.
+web server. LangGraph is imported inside the chat view rather than at
+module scope, so the other endpoints neither load it nor fail without it.
 """
 
 from pathlib import Path
@@ -84,6 +85,87 @@ def conversations(request):
 def conversation_detail(request, pk):
     conversation = get_object_or_404(Conversation, pk=pk)
     return Response(ConversationSerializer(conversation).data)
+
+
+# --- chat -------------------------------------------------------------
+
+@api_view(["GET", "POST"])
+def messages(request, pk):
+    """Send the agent a message, or read the conversation back.
+
+    One endpoint rather than a global /chat, because a turn is meaningless
+    without the conversation it belongs to: the id is the LangGraph thread
+    id, it scopes document search, and it groups the trace. Making it part
+    of the path means it cannot be forgotten.
+
+    LangGraph is imported inside the function on purpose. Importing it at
+    module scope would pull the agent, its tools and the embedding model
+    into every process that serves any endpoint at all, and would make a
+    missing API key a startup failure rather than a 503 on one route.
+    """
+    conversation = get_object_or_404(Conversation, pk=pk)
+
+    from langgraph.errors import GraphRecursionError
+
+    from copilot.agent import graph as agent_graph
+    from copilot.agent.budget import (BudgetExceeded, UnknownModelPricing,
+                                      remaining, spend_to_date)
+    from copilot.agent.llm import LLMNotConfigured
+
+    if request.method == "GET":
+        try:
+            return Response({
+                "conversation_id": str(conversation.id),
+                "messages": agent_graph.history(conversation.id),
+            })
+        except Exception as exc:
+            return _error(f"Could not read conversation state: "
+                          f"{exc.__class__.__name__}: {exc}",
+                          status.HTTP_502_BAD_GATEWAY)
+
+    text = (request.data.get("message") or "").strip()
+    if not text:
+        return _error("message is required.")
+    if len(text) > 8000:
+        return _error("message is too long; 8000 characters maximum.")
+
+    try:
+        turn = agent_graph.run_turn(conversation, text)
+    except BudgetExceeded as exc:
+        # 503, not 500: nothing is broken. The operator set a ceiling and
+        # it was reached, and the fix is a configuration change.
+        return _error(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
+    except (LLMNotConfigured, UnknownModelPricing) as exc:
+        return _error(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
+    except GraphRecursionError:
+        return _error(
+            f"The agent did not reach an answer within "
+            f"{settings.AGENT_MAX_ITERATIONS} tool rounds and was stopped. "
+            f"Try asking something narrower.",
+            status.HTTP_502_BAD_GATEWAY)
+    except Exception as exc:
+        # The model provider being down, rate-limiting us or rejecting the
+        # request is not this server's bug. Report what happened in one
+        # line; the traceback is in the log, not in the response.
+        return _error(f"The model call failed: {exc.__class__.__name__}: {exc}",
+                      status.HTTP_502_BAD_GATEWAY)
+
+    # The first thing someone says is the best title available without
+    # spending a model call on naming the chat.
+    if conversation.title == "New conversation":
+        conversation.title = text[:50]
+    conversation.save(update_fields=["title", "updated_at"])
+
+    return Response({
+        "conversation_id": str(conversation.id),
+        "answer": turn["answer"],
+        "tool_calls": turn["tool_calls"],
+        "model_calls": turn["model_calls"],
+        "usage": turn["usage"],
+        "cost_usd": round(float(turn["cost_usd"]), 8),
+        "spend_to_date_usd": round(float(spend_to_date()), 8),
+        "budget_remaining_usd": round(float(remaining()), 8),
+    })
 
 
 # --- documents --------------------------------------------------------

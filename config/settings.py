@@ -40,12 +40,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates",
               "DIRS": [BASE_DIR / "web"], "APP_DIRS": False, "OPTIONS": {}}]
 
-DATABASES = {
-    "default": dj_database_url.parse(
-        os.environ.get("DATABASE_URL", "postgresql://copilot:copilot@db:5432/copilot"),
-        conn_max_age=600,
-    )
-}
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL", "postgresql://copilot:copilot@db:5432/copilot"
+)
+DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "static/"
@@ -70,6 +68,32 @@ REST_FRAMEWORK = {
 # --- Application settings --------------------------------------------
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
+
+# The agent. Provider is named in exactly one other place --
+# copilot/agent/llm.py -- so swapping Claude for Gemini is this variable
+# and that file, not a change to the graph or the tools.
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+
+# How hard the model thinks. Haiku 5.5 runs adaptive thinking unless told
+# otherwise and thinking bills at the output rate -- five times the input
+# rate -- so "low" is the default. The questions here are small; raising
+# this costs money without making them easier.
+LLM_EFFORT = os.environ.get("LLM_EFFORT", "low")
+LLM_MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "2048"))
+
+# How many times the graph may loop back to the model before giving up.
+# A confused model calling tools in a circle costs more on every lap,
+# because the history it re-sends grows each time. This is a cost control
+# as much as a safety one.
+AGENT_MAX_ITERATIONS = int(os.environ.get("AGENT_MAX_ITERATIONS", "6"))
+
+# Hard ceiling on total model spend, in dollars, across the life of the
+# database. Checked before every call; see copilot/agent/budget.py for why
+# it can overshoot by at most one call. Set deliberately low during
+# development so a mistake costs cents.
+MAX_SPEND_USD = os.environ.get("MAX_SPEND_USD", "0.10")
 
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL",
                                  "sentence-transformers/all-MiniLM-L6-v2")
