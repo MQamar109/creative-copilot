@@ -222,3 +222,56 @@ def test_purchases_cannot_exceed_clicks(ads):
             impressions=1000, clicks=10, purchases=50,
             spend=Decimal("1.00"), revenue=Decimal("1.00"),
         )
+
+
+# --- duration is NULL for a still, not zero -----------------------------
+#
+# The column held 0 for images and carousels, which reads as a duration
+# of zero seconds rather than as no duration at all. SQL treats the two
+# very differently: AVG and MIN skip a NULL and fold in a 0. The fixture
+# is 15, NULL, 30 and 6 seconds, so every assertion below separates by a
+# wide margin -- 17.0 against 12.75, 6 against 0.
+
+def test_a_still_has_no_duration_rather_than_a_zero_one(ads):
+    by_id = {ad.ad_id: ad for ad in Ad.objects.all()}
+
+    assert by_id["ad_b"].format == "image"
+    assert by_id["ad_b"].duration_s is None
+    assert by_id["ad_a"].duration_s == 15
+
+
+def test_an_average_duration_ignores_the_stills(ads):
+    """The bug this guards, in one number.
+
+    With 0 in the column the answer was 12.75 seconds -- a figure no ad
+    in the table is near, arrived at by averaging in a still image as a
+    zero-second video. The honest average of 15, 30 and 6 is 17.
+    """
+    rows = run_ads_query.invoke({
+        "sql": "SELECT ROUND(AVG(duration_s), 2) AS mean_s, "
+               "COUNT(duration_s) AS timed, COUNT(*) AS total FROM ads"
+    })
+
+    assert rows == [{"mean_s": Decimal("17.00"), "timed": 3, "total": 4}]
+
+
+def test_the_shortest_ad_is_the_shortest_real_ad(ads):
+    """MIN would have returned 0, naming a still as the shortest video."""
+    rows = run_ads_query.invoke({
+        "sql": "SELECT MIN(duration_s) AS shortest FROM ads"
+    })
+
+    assert rows == [{"shortest": 6}]
+
+
+def test_filtering_on_duration_excludes_the_stills(ads):
+    """`duration_s < 10` must not return an image.
+
+    Under the old sentinel every still satisfied it, so "which of our ads
+    are under ten seconds" answered with a list of photographs.
+    """
+    rows = run_ads_query.invoke({
+        "sql": "SELECT ad_id FROM ads WHERE duration_s < 10 ORDER BY ad_id"
+    })
+
+    assert rows == [{"ad_id": "ad_d"}]

@@ -74,6 +74,15 @@ class FactsPresent(BaseMetric):
     three top ads is a worse answer than naming all three and a better one
     than naming none, and a binary metric cannot tell a regression from a
     collapse.
+
+    A required fact may list alternatives separated by `|`, and any one of
+    them satisfies it. This exists because the metric was caught asserting
+    notation instead of fact: asked for the lowest cost per purchase the
+    agent answered "Linen Abaya Video v1 at PKR 130.18", which is the
+    right ad and the right figure, and scored 0.5 for not also printing
+    "ad_026". Naming the ad rather than its internal id is a defensible
+    choice for a marketer -- arguably the better one -- and an eval that
+    fails it is testing house style.
     """
 
     def __init__(self, required: list[str], threshold: float = 0.99):
@@ -92,7 +101,9 @@ class FactsPresent(BaseMetric):
             self.reason = "nothing required"
             return self.score
 
-        missing = [f for f in self.required if not _present(f, answer)]
+        missing = [f for f in self.required
+                   if not any(_present(alternative, answer)
+                              for alternative in f.split("|"))]
         self.score = (len(self.required) - len(missing)) / len(self.required)
         self.success = self.score >= self.threshold
         self.reason = ("all facts present" if not missing

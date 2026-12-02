@@ -105,6 +105,31 @@ class Command(BaseCommand):
                 self.stdout.write(f"  {mark:22} {name}: expected {expected!r}, "
                                   f"database says {actual!r}")
 
+            # `must_contain` may accept an ad by its id or by its name
+            # ("ad_026|Linen Abaya"). A name that does not belong to that
+            # id is dead weight: the alternative silently never matches
+            # and the case quietly goes back to demanding the id. Caught
+            # here rather than in the unit tests because only the
+            # database knows what an ad is called -- and it caught a name
+            # written from memory on the first run.
+            for question in DATASET:
+                for fact in question.must_contain:
+                    if "|" not in fact or not fact.startswith("ad_"):
+                        continue
+                    ad_id, name = fact.split("|", 1)
+                    cur.execute("SELECT ad_name FROM ads WHERE ad_id = %s",
+                                [ad_id])
+                    row = cur.fetchone()
+                    ok = bool(row) and name.lower() in row[0].lower()
+                    failures += not ok
+                    mark = (self.style.SUCCESS("ok") if ok
+                            else self.style.ERROR("WRONG NAME"))
+                    self.stdout.write(
+                        f"  {mark:22} {question.id}: {ad_id} is "
+                        f"{row[0]!r} if present, case allows {name!r}"
+                        if row else
+                        f"  {mark:22} {question.id}: no such ad {ad_id!r}")
+
             cur.execute("SELECT COUNT(*), ROUND(SUM(spend),2), ROUND(SUM(revenue),2) FROM ads")
             count, spend, revenue = cur.fetchone()
             self.stdout.write(f"\n  {count} ads, spend {spend:,}, revenue {revenue:,}")
@@ -143,6 +168,20 @@ class Command(BaseCommand):
 
     # --- scoring -------------------------------------------------------
 
+    @staticmethod
+    def tool_score(case: LLMTestCase, expected: list[str]) -> tuple[float, str]:
+        """Score tool choice against one expected set.
+
+        Separate so a question with two acceptable routes can be scored
+        twice and keep the better result. The case is mutated rather than
+        rebuilt because `expected_tools` is the only field that differs
+        and copying the rest would drift the moment one is added.
+        """
+        case.expected_tools = [ToolCall(name=n) for n in expected]
+        metric = ToolCorrectnessMetric(model=NoJudge())
+        metric.measure(case)
+        return metric.score, (metric.reason or "").strip()
+
     def score(self, question: Question, turn: dict, retrieved: list[str]) -> dict:
         """Score one turn.
 
@@ -165,10 +204,22 @@ class Command(BaseCommand):
         # DeepEval's own metric. Deterministic: NoJudge raises if anything
         # tries to call a model, so this cannot quietly become an LLM call.
         if question.expected_tools:
-            tool_metric = ToolCorrectnessMetric(model=NoJudge())
-            tool_metric.measure(case)
-            scores["tool_choice"] = tool_metric.score
-            reasons["tool_choice"] = (tool_metric.reason or "").strip()
+            scores["tool_choice"], reasons["tool_choice"] = self.tool_score(
+                case, question.expected_tools)
+
+            # A question with a second legitimate route is scored on the
+            # better of the two. Taking the max rather than merging the
+            # lists matters: merged, a model would have to call both to
+            # score 1.0, which is the opposite of what "either answers
+            # this" means.
+            if question.expected_tools_alt and scores["tool_choice"] < 1.0:
+                alt_score, alt_reason = self.tool_score(
+                    case, question.expected_tools_alt)
+                if alt_score > scores["tool_choice"]:
+                    scores["tool_choice"] = alt_score
+                    reasons["tool_choice"] = (
+                        f"took the alternative route "
+                        f"{question.expected_tools_alt}: {alt_reason}")
         else:
             # "Call nothing" is the expectation, and ToolCorrectness has
             # no opinion about an empty expectation.

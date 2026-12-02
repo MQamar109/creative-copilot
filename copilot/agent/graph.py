@@ -19,7 +19,7 @@ import threading
 from urllib.parse import quote
 
 from django.conf import settings
-from django.db import connection
+from django.db import DatabaseError, connection
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -32,7 +32,9 @@ from copilot.agent import budget
 from copilot.agent.llm import get_llm
 from copilot.agent.prompts import system_prompt
 from copilot.agent.tools.ads import ADS_TOOLS
-from copilot.agent.tools.documents import build_search_documents
+from copilot.agent.tools.documents import (build_read_document,
+                                           build_search_documents)
+from copilot.agent.tools.sql_guard import UnsafeQuery
 from copilot.models import Document, ModelCall
 
 log = logging.getLogger(__name__)
@@ -124,19 +126,90 @@ def _answer_text(message) -> str:
     return "\n".join(p for p in parts if p).strip()
 
 
+def _tool_error(exc: DatabaseError | UnsafeQuery) -> str:
+    """Hand a failed query back to the model instead of ending the turn.
+
+    `run_ads_query` lets the model write SQL, so the model can write SQL
+    that does not run. LangGraph's default is to re-raise anything that
+    is not a ToolInvocationError, which means one bad query takes down
+    the whole turn: the person gets an error instead of an answer, and
+    the model never learns what was wrong with it. An eval run found this
+    the honest way -- the model reached for `substr(launched_on, 1, 7)`,
+    Postgres has no substr() for a date, and the question died.
+
+    Returning the message instead lets the next lap fix it, which is the
+    behaviour a person would expect: a wrong first attempt at SQL is not
+    a failed question.
+
+    Deliberately narrow. Only a database error and a rejected write are
+    converted, because those are the two the model caused and can act on.
+    Anything else -- a bug in a typed tool, a missing setting -- still
+    raises, because a model apologising for a crash it cannot fix is how
+    a real fault gets buried. The annotation is what selects the types:
+    LangGraph reads it to decide what this handler covers.
+    """
+    return (f"That tool call failed: {exc}. "
+            "Fix the call and try again. If the question cannot be "
+            "expressed this way, say what you could not work out rather "
+            "than estimating it.")
+
+
+DOCUMENT_TOOLS = ("search_documents", "read_document")
+
+
+def _document_sources(messages) -> list[str]:
+    """Which documents the tools actually returned text from this turn.
+
+    This is what separates a real citation from a convincing one: a
+    filename in the answer that is not in this list was invented, and the
+    eval set checks exactly that. It is also what the UI lists under an
+    answer, so a gap here is visible twice.
+
+    Both document tools have to be read, and they do not return the same
+    shape -- `search_documents` gives a list of hits each carrying its own
+    source, `read_document` gives one object for one file. That asymmetry
+    is worth a named function because getting it wrong is silent:
+    iterating a dict yields its keys, so a list-only version of this code
+    does not crash on a `read_document` result, it collects nothing, and a
+    perfectly honest citation is then scored as invented.
+    """
+    sources: list[str] = []
+    for message in messages:
+        if not (isinstance(message, ToolMessage)
+                and message.name in DOCUMENT_TOOLS):
+            continue
+        try:
+            payload = json.loads(str(message.content))
+        except (ValueError, TypeError):
+            log.debug("could not read sources from a tool result")
+            continue
+        for hit in (payload if isinstance(payload, list) else [payload]):
+            if not isinstance(hit, dict) or not hit.get("source"):
+                continue
+            # `read_document` names the file even when it declined to
+            # return it for being too long, and the error shape names
+            # none. Nothing came back, so citing it is still unfounded.
+            if "passages" in hit and not hit["passages"]:
+                continue
+            sources.append(hit["source"])
+    return sorted(set(sources))
+
+
 def build_graph(conversation_id, checkpointer=None, document_names=None):
     """Compile the graph for one conversation.
 
-    Built per conversation, not once at import, because
-    `search_documents` is bound to this conversation and must not be able
-    to reach another chat's uploads -- see copilot/agent/tools/documents.py.
+    Built per conversation, not once at import, because the two document
+    tools are bound to this conversation and must not be able to reach
+    another chat's uploads -- see copilot/agent/tools/documents.py.
     The five ads tools are shared; the ads table belongs to everyone.
 
     `checkpointer` is injectable so tests can hand in their own and the
     restart test can build two graphs over one database.
     """
     conversation_id = str(conversation_id)
-    tools = [*ADS_TOOLS, build_search_documents(conversation_id)]
+    tools = [*ADS_TOOLS,
+             build_search_documents(conversation_id),
+             build_read_document(conversation_id)]
     llm = get_llm(tools)
 
     def agent(state: MessagesState):
@@ -166,7 +239,7 @@ def build_graph(conversation_id, checkpointer=None, document_names=None):
 
     graph = StateGraph(MessagesState)
     graph.add_node("agent", agent)
-    graph.add_node("tools", ToolNode(tools))
+    graph.add_node("tools", ToolNode(tools, handle_tool_errors=_tool_error))
     graph.add_edge(START, "agent")
     graph.add_conditional_edges("agent", should_continue, ["tools", END])
     graph.add_edge("tools", "agent")
@@ -223,25 +296,11 @@ def run_turn(conversation, text: str, checkpointer=None) -> dict:
     answers = [_answer_text(m) for m in fresh
                if isinstance(m, AIMessage) and _answer_text(m)]
 
-    # Which documents the search actually returned this turn. Reported
-    # because it is the only way to tell a correct citation from a
-    # convincing one: a filename in the answer that is not in this list
-    # was invented, and the eval set checks exactly that.
-    sources: list[str] = []
-    for message in fresh:
-        if isinstance(message, ToolMessage) and message.name == "search_documents":
-            try:
-                for hit in json.loads(str(message.content)):
-                    if hit.get("source"):
-                        sources.append(hit["source"])
-            except (ValueError, TypeError, AttributeError):
-                log.debug("could not read sources from a tool result")
-
     turn_calls = ModelCall.objects.filter(id__gt=spent_before)
     return {
         "answer": answers[-1] if answers else "",
         "tool_calls": tool_calls,
-        "sources": sorted(set(sources)),
+        "sources": _document_sources(fresh),
         "model_calls": turn_calls.count(),
         "usage": {
             "input_tokens": sum(c.input_tokens for c in turn_calls),

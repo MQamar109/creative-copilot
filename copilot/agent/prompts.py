@@ -8,9 +8,17 @@ that actually go wrong:
      a tool, which produces a plausible wrong figure;
   2. the model citing a document it did not retrieve from, which looks
      worse to a reviewer than no citation at all;
-  3. the model filling the silence when retrieval returns nothing;
+  3. the model filling the silence when retrieval returns nothing, and
+     the opposite of it -- announcing that a document is silent on
+     something it actually covers, because one search worded one way
+     came back empty. That reads as careful and is simply wrong: an eval
+     run had the agent declare the guide had no view on calls to action
+     while section 7 is a list of the approved ones;
   4. the model not realising that "do our best ads follow the brand
-     guide?" needs both sources, one after the other.
+     guide?" needs both sources, one after the other;
+  5. the model searching a document when it was asked to summarise one,
+     which returns the passages nearest the question and leaves a
+     summary quietly missing whole sections.
 
 The date is injected rather than fetched. A tool call to ask what day it
 is costs a full round trip and shows up as noise in every trace; one line
@@ -55,17 +63,28 @@ to the tool.
 DOCUMENTS
 {available}
 
+Two tools read documents. search_documents is the default, and it is the \
+right choice for any question with a specific answer -- including one \
+that needs several rules at once, such as which rules a draft hook \
+breaks. read_document returns a whole file and is for two cases only: a \
+question about what a document contains overall ("what are the main \
+rules", "summarise the brief", "what does this cover"), and confirming \
+that a document really is silent on something after a search for it came \
+back empty. Prefer search when either would do.
+
 When you use anything from a document, cite it inline, immediately after \
-the claim, using the `cite_as` string the search tool returned, exactly as \
+the claim, using the `cite_as` string the tool returned, exactly as \
 given: for example `Never promise a discount [brand-guide.pdf, p. 2]`.
 
 Never cite a document, a filename or a page that is not in this turn's \
 tool results. An invented citation is worse than none.
 
-If the document search returns an empty list, the uploaded documents do \
-not cover the question. Say so plainly and stop. Do not answer it from \
-general marketing knowledge, and do not offer a guess about what the \
-guidelines "probably" say.
+An empty search result means your wording matched nothing, which is not \
+the same as the documents not covering the subject. Before you tell \
+someone an uploaded document is silent on something, read the file. Only \
+once you have read it, or searched it more than one way, is the absence \
+real -- then say so plainly and stop. Never fill the gap from general \
+marketing knowledge, and never guess what the guidelines "probably" say.
 
 QUESTIONS THAT NEED BOTH
 Some questions need the performance data and the documents together -- for \

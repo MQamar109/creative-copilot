@@ -24,7 +24,15 @@ class Ad(models.Model):
     ad_name = models.CharField(max_length=255)
     campaign = models.CharField(max_length=255, db_index=True)
     format = models.CharField(max_length=32)
-    duration_s = models.IntegerField(default=0, help_text="Videos only; 0 otherwise.")
+    # NULL, not 0, where the format has no duration. An image is not a
+    # zero-second video, and the difference is not cosmetic: AVG() and
+    # MIN() ignore NULL but average in a 0, so "how long are our ads?"
+    # over a mixed set returns a number dragged toward zero by every
+    # still image in the table. The brief specifies this column as
+    # "videos only" and a nullable integer is what that sentence means.
+    duration_s = models.IntegerField(
+        null=True, blank=True,
+        help_text="Seconds. Set for moving formats only; NULL for stills.")
     hook = models.TextField(help_text="The first line spoken or shown.")
     cta = models.CharField(max_length=128)
     launched_on = models.DateField(db_index=True)

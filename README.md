@@ -6,8 +6,8 @@ that **every number comes from SQL and every claim about a document carries a
 citation** — because those are the two things a system like this gets wrong in a
 way that is hard to notice.
 
-The agent has six tools and decides for itself which to call. Nothing routes by
-keyword.
+The agent has seven tools and decides for itself which to call. Nothing routes
+by keyword.
 
 ```
 You: Do the hooks of my five highest-CTR ads follow the brand guide?
@@ -55,7 +55,7 @@ Sample data is seeded automatically: 36 ads across 5 campaigns, and
 <summary>Running the tests, the evals, and a local dev server</summary>
 
 ```bash
-docker compose exec app pytest                  # 199 passed, 2 skipped
+docker compose exec app pytest                  # 238 passed, 2 skipped
 docker compose exec app python manage.py spend  # what the model has cost so far
 ```
 
@@ -63,12 +63,12 @@ The eval suite needs one extra install, because `deepeval` pins `click<8.4.0`
 while `huggingface-hub` — which the embedding model needs — pins `click>=8.4.2`.
 The running app matters more than the eval harness, so `deepeval` lives in
 `requirements-eval.txt` and is deliberately not in the image. That is also why
-`pytest` above reports two skips rather than running all 219 tests.
+`pytest` above reports two skips rather than running all 261 tests.
 
 ```bash
 docker compose exec app pip install -r requirements-eval.txt --no-deps
 docker compose exec app python manage.py evaluate --verify   # check ground truth
-docker compose exec app python manage.py evaluate            # 20 questions, ~$0.02
+docker compose exec app python manage.py evaluate            # 22 questions, ~$0.02
 ```
 
 For frontend work, `docker compose --profile dev up` adds a Vite dev server on
@@ -89,6 +89,7 @@ Four questions, in this order, exercise every path:
 | *(upload `samples/brand-guide.pdf`)* "Can we say 'the best kurta in Pakistan'?" | retrieval with an inline citation |
 | "What does the brand guide say about discounts?" | **it says the guide doesn't cover that** instead of inventing a policy |
 | "Do the hooks of my five highest-CTR ads follow the brand guide?" | both sources, in sequence, compared |
+| "What are the main rules in the brand guide?" | the agent reads the file whole instead of searching it — see below |
 
 The third one is the one worth watching. The guide genuinely says nothing about
 discounts, and a RAG system that cannot say so is the failure mode that matters.
@@ -100,10 +101,10 @@ discounts, and a RAG system that cannot say so is the failure mode that matters.
 | Requirement | Where | Note |
 |---|---|---|
 | **1.** Multi-turn agent with state that survives a restart | [`copilot/agent/graph.py`](copilot/agent/graph.py) | LangGraph + `PostgresSaver`. The conversation UUID **is** the thread id, so there is one identifier, not two. There is no `messages` table — a second copy in Django would be two things to keep in step. |
-| **2.** Retrieval over uploaded documents, with citations | [`copilot/retrieval/search.py`](copilot/retrieval/search.py), [`copilot/ingest/`](copilot/ingest/) | pgvector cosine search, scoped to one conversation. The citation string is built **server-side** from the chunk's own page column — the model never writes a page number, it copies one. |
+| **2.** Retrieval over uploaded documents, with citations | [`copilot/retrieval/search.py`](copilot/retrieval/search.py), [`copilot/ingest/`](copilot/ingest/) | pgvector cosine search, scoped to one conversation, **plus** a whole-document read for questions about a file rather than a fact inside it. The citation string is built **server-side** from the chunk's own page column — the model never writes a page number, it copies one. |
 | **3.** Exact numbers calculated from stored data | [`copilot/agent/tools/ads.py`](copilot/agent/tools/ads.py) | ROAS, CTR, cost-per-purchase and conversion rate are SQL expressions. The model never does arithmetic. Four typed tools plus one guarded free-form SQL fallback. |
 | **4.** Background processing with visible status | [`copilot/tasks.py`](copilot/tasks.py), [`copilot/ingest/pipeline.py`](copilot/ingest/pipeline.py) | Bounded thread pool; every document row ends `ready` or `failed` with a message written for the person who uploaded it. The browser polls only while something is processing. |
-| **5.** Observability, traces and evals | [`copilot/agent/graph.py`](copilot/agent/graph.py), [`evals/`](evals/) | LangSmith traces every node, tool and model call, grouped by conversation and tagged with our own cost figure. 20-question eval suite with deterministic metrics. |
+| **5.** Observability, traces and evals | [`copilot/agent/graph.py`](copilot/agent/graph.py), [`evals/`](evals/) | LangSmith traces every node, tool and model call, grouped by conversation and tagged with our own cost figure. 22-question eval suite with deterministic metrics. |
 | **6.** React + TypeScript UI | [`web/`](web/) | React 19, Vite, TypeScript, Tailwind 4, TanStack Query. Conversation sidebar, upload with live status, markdown answers with citation chips. |
 | One-command run | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml) | Multi-stage build: Node compiles the frontend, Python serves it through whitenoise. No `collectstatic` step. |
 
@@ -137,7 +138,8 @@ discounts, and a RAG system that cannot say so is the failure mode that matters.
    └─────────┬──────────┘                      └─────┬──────────────┬──────┘
              │                                       │              │
              │                     5 ads tools ◀─────┘              │
-             │                     search_documents ◀───────────────┘
+             │                     search_documents ◀───────────────┤
+             │                     read_document    ◀───────────────┘
              │                                       │
    ┌─────────▼───────────────────────────────────────▼──────────────────────┐
    │  PostgreSQL 16 + pgvector                                             │
@@ -153,12 +155,14 @@ discounts, and a RAG system that cannot say so is the failure mode that matters.
 **One chat turn, end to end:**
 
 1. `POST /api/conversations/<id>/messages` with the user's text.
-2. The graph is compiled **for this conversation** — `search_documents` is bound
-   to its id, so the model has no way to name another chat's documents.
+2. The graph is compiled **for this conversation** — both document tools are
+   bound to its id, so the model has no way to name another chat's documents.
 3. The spend ceiling is checked *before* the model call, not after.
 4. The model sees the system prompt (cached), the conversation history replayed
-   from the checkpointer, and six tool schemas. It calls what it wants.
-5. Tool results go back; it loops, up to 6 laps.
+   from the checkpointer, and seven tool schemas. It calls what it wants.
+5. Tool results go back; it loops, up to 6 laps. A tool that fails on something
+   the model caused — SQL that does not run, a write the guard refused — hands
+   the error back for the next lap instead of ending the turn.
 6. The response carries the answer, **which tools actually ran**, which documents
    were actually retrieved, and what the turn cost.
 
@@ -183,14 +187,19 @@ rather than a preference.
 | **Claude Haiku 5.5** | The model does no arithmetic and makes no claim about a document it wasn't shown — so the expensive reasoning a larger model buys isn't on the critical path. | The eval suite passes on Haiku. Sonnet 5.5 is **20× the price per token** ($2/$10 vs $0.10/$0.50 per MTok). |
 | **A thread pool, not Celery** | Celery needs a broker, a second container and a worker process, and buys durability. Here the work is I/O-bound, bounded in length, and failure is already recorded in the status column — a restart costs re-uploading one file, not silent data loss. | Stated in [`tasks.py`](copilot/tasks.py) with the three conditions that would change the answer: multiple app instances, jobs surviving deploys, retries with backoff. |
 | **pgvector, not a dedicated vector store** | One database for ads, documents, chunks, embeddings *and* agent checkpoints. Filtering by conversation and similarity search happen in one query, in one transaction, with one backup. | — |
-| **Django REST, not FastAPI** | The ORM, migrations, admin-free settings layout and test client are all things this project leans on heavily. The agent's model calls are the only I/O that would benefit from async, and they are a single `invoke` per lap. | 219 tests run in seconds against the real database. |
+| **Two ways into a document, not one** | Vector search answers "which passages are nearest this question", which is the wrong question for "what are the main rules in the brand guide". So there is a second tool that returns a short file whole. | Measured: that query clears the distance ceiling with **3 of 19 chunks**, and the nearest match is the paragraph that *talks about* the guide rather than any rule in it. Raising `top_k` changes nothing — the ceiling binds, not k. Capped at 40,000 characters; above it the tool returns **nothing** rather than a truncated file. |
+| **Search first, read whole only when search falls short** | The whole-document read is strictly better at any single question and would quietly retire the retrieval path, which is both more expensive per call and the thing the brief asks for. | The tool description and the system prompt both end with the tie-breaker: *if either tool would do, search*. In the latest run the agent searched first on every specific question and reached for the whole file only after a search came back empty — which is what `cta_choice` does below. |
+| **An empty search is not evidence of absence** | The prompt used to say an empty result meant the documents did not cover the question. With a whole-file read available that is simply wrong, and an eval run caught the agent acting on it: it announced the guide had no view on calls to action while **section 7 is the list of approved ones**. | [`prompts.py`](copilot/agent/prompts.py) now requires reading the file before reporting an absence. `cta_choice` went from a confident wrong refusal to the right answer with a citation. |
+| **`duration_s` is NULL for a still, not 0** | `0` reads as "a zero-second video" and SQL treats the two very differently: `AVG` and `MIN` skip a NULL and fold in a 0. | "Average ad duration" over the whole table returned **6.97 seconds** — 251 seconds of real video divided by 36 rows, 19 of which are photographs. It now returns **14.76**. Migration [`0006`](copilot/migrations/0006_alter_ad_duration_s.py) converts the column and the existing rows together. |
+| **A failed tool call goes back to the model** | `run_ads_query` lets the model write SQL, so sooner or later it writes SQL that does not run. LangGraph re-raises by default, which ends the whole turn: the person gets an error and the model never learns what was wrong. | Found by an eval run, not by design review — the model reached for `substr(launched_on, 1, 7)` and Postgres has no such overload for a date. The handler is deliberately narrow: only a database error and a refused write are converted, so a real bug still surfaces instead of becoming an apology. |
+| **Django REST, not FastAPI** | The ORM, migrations, admin-free settings layout and test client are all things this project leans on heavily. The agent's model calls are the only I/O that would benefit from async, and they are a single `invoke` per lap. | 261 tests run in seconds against the real database. |
 | **Deterministic eval metrics, no LLM judge** | A judge costs money per run and returns a different score each time, so a regression looks like noise. | [`NoJudge.generate()`](evals/metrics.py) **raises an `AssertionError`**. It is not that a judge was skipped — it is impossible to use one by accident. |
 
 ---
 
 ## Evaluation
 
-`python manage.py evaluate` asks the agent 20 questions whose right answers are
+`python manage.py evaluate` asks the agent 22 questions whose right answers are
 already known, and grades four things about each turn:
 
 | Metric | What it checks |
@@ -204,29 +213,36 @@ Ground truth comes from SQL, not from a previous run of the agent.
 `evaluate --verify` re-derives the fragile answers from the live database, so a
 reseed fails loudly instead of grading against stale numbers.
 
-The set covers the four shapes a turn can take — no tool, ads only, documents
-only, both in sequence — and the failure modes a chatbot over a database is
-specifically prone to: answering a numbers question from memory, filling a
-silence when retrieval returns nothing, and citing a document it never read.
+The set covers every shape a turn can take — no tool, ads only, documents only,
+both in sequence, and a document read whole — and the failure modes a chatbot
+over a database is specifically prone to: answering a numbers question from
+memory, filling a silence when retrieval returns nothing, **reporting that a
+document is silent on something it actually covers**, and citing a document it
+never read.
 
 ### Results
 
-Latest full run — 20 questions, 137 seconds, **$0.0107** of model spend:
+Latest full run — 22 questions, 137 seconds, **$0.0140** of model spend:
 
 | | tool_choice | facts | no_invention | citation |
 |---|---|---|---|---|
-| **mean over 20** | 1.00 | 1.00 | 1.00 | 1.00 |
+| **mean over 22** | 1.00 | 1.00 | 1.00 | 1.00 |
 | bar set before the run | 1.00 | 0.90 | 1.00 | 0.90 |
 
-Per question, the cheapest turn was **$0.000129** (the one that correctly called
-no tools) and the most expensive **$0.001484** (`hooks_vs_guide`, four tool calls
-across both sources). Mean **$0.000535**.
+Per question, the cheapest turn was **$0.000145** (the one that correctly called
+no tools) and the most expensive **$0.002554** (`cta_choice`, seven tool calls
+across both sources). Mean **$0.000637**.
 
-The agent's tool use is genuinely its own: `urgency_and_caps` ran eight
-`search_documents` calls with different phrasings to find two unrelated rules,
-`cta_choice` interleaved five calls across the ads table and the guide, and
-`monthly_grouping` reached for the free-form SQL fallback exactly where the
-typed tools run out.
+The agent's tool use is genuinely its own, and the escalation is the part worth
+watching. `cta_choice` searched the guide three times for the two calls to
+action, got nothing back, and only then read the file whole — where it found
+section 7 and answered with a citation. `urgency_and_caps` did the same after
+four searches. `monthly_grouping` reached for the free-form SQL fallback exactly
+where the typed tools run out, and on an earlier run wrote SQL Postgres
+rejected, got the error back and fixed it on the next lap.
+
+That shape — search, then read the file rather than declare it silent — is the
+one behaviour here that was designed *after* watching the system be wrong.
 
 **One case failed on the first run of the full twenty**, and the correction is
 worth reading because it is not the one you would expect.
@@ -247,14 +263,36 @@ the case actually guards is `must_not_contain`: the six-to-thirty-second rule is
 in the model's training data as surely as in the PDF, and reciting it from a
 document this chat cannot see is the failure that matters. It never did.
 
-Two cases are worth calling out because they record failures rather than
+Several cases are worth calling out because they record failures rather than
 successes:
 
+- **`cta_choice`** is the one that found a real bug in the product. The agent
+  searched the guide twice for two calls to action, got nothing, and replied
+  that *"the brand guide doesn't cover CTAs or urgency wording"* — while
+  section 7 is the list of approved ones. It read as careful and it was wrong.
+  The prompt had told it an empty search meant the documents did not cover the
+  question; that instruction is gone, and the agent now reads the file before
+  reporting an absence.
+- **`monthly_grouping`** failed on a run because the model wrote
+  `substr(launched_on, 1, 7)`, which Postgres has no overload for on a date.
+  The exception ended the whole turn. That is now handed back to the model,
+  which fixes its SQL on the next lap — a wrong first attempt at SQL is not a
+  failed question.
+- **`lowest_cpp`** failed a correct answer. Asked which ad had the lowest cost
+  per purchase, the agent replied *"Linen Abaya Video v1 at PKR 130.18"* —
+  right ad, right figure — and scored 0.5 for not also printing `ad_026`.
+  Naming the ad rather than its internal id is defensible, arguably better, so
+  the **metric** changed: a required fact may now list alternatives, and
+  `evaluate --verify` checks every alternative name against the database so a
+  name written from memory cannot silently never match. It caught one.
 - **`urgency_and_caps`** failed during manual testing before the retrieval
   threshold was corrected from 0.55 to 0.60. It passes now. It stays in the set
   as the regression guard, and its note says honestly that the question is also
   phrased more explicitly than it was when it failed — **so which of the two
-  changes fixed it is not established.**
+  changes fixed it is not established.** It is also the first case to accept two
+  tool routes: when `read_document` shipped the agent switched to reading the
+  guide whole, one call against eight searches, and cheaper and correct is not a
+  regression.
 - **`refusal_discounts`** originally required the literal word "not" and failed a
   perfectly good answer that said the guide "doesn't appear to cover discounts".
   It now asserts only the topic and relies on a list of policy-shaped phrases
@@ -276,11 +314,11 @@ call. Not estimated from a price list.
 |---|---|
 | **One chat turn** | **~$0.0005** (2 model calls, ~6,000 prompt tokens, ~250 output) |
 | **One document upload** | **$0.00** in model spend — embeddings run locally |
-| A 20-question eval run | ~$0.02 |
+| A 22-question eval run | ~$0.014 |
 
 Three things keep it there:
 
-- **Prompt caching.** The system prompt and all six tool schemas sit in one
+- **Prompt caching.** The system prompt and all seven tool schemas sit in one
   cached block, byte-identical on every call. **93 of 100 calls in a sample read
   2,752 tokens from cache** at $0.01/MTok instead of $0.10 — roughly half the
   bill. Haiku 5.5's minimum cacheable prompt is 512 tokens, so a 2,752-token
@@ -337,11 +375,12 @@ trade.
 ## Tests
 
 ```bash
-docker compose exec app pytest   # 199 passed, 2 skipped
+docker compose exec app pytest   # 238 passed, 2 skipped
 ```
 
-219 in total; the 19 that test the eval harness need
-`requirements-eval.txt` (see [Run it](#run-it) for why it is not in the image).
+261 in total; the 22 that test the eval harness need
+`requirements-eval.txt` (see [Run it](#run-it) for why it is not in the
+image), and one more needs the frontend built.
 
 They run against a real PostgreSQL with pgvector, not mocks — the retrieval
 tests assert on actual cosine distances. The model is the only thing stubbed.
@@ -363,7 +402,14 @@ A few that exist because something actually broke:
   `deepeval`, which is not in the image, and an ImportError at *collection* time
   aborts the whole run — so the first command in this README produced a red
   error and nothing else. Now a `pytest.importorskip`, so the module skips and
-  the other 199 run.
+  the other 238 run.
+- **A test that failed for a reason that was not the code.** The three tests
+  asserting which documents a turn may cite ran the tool against an *empty*
+  database and the tool said so, correctly. LangGraph executes a tool node on a
+  worker thread, which cannot see rows written inside pytest's open
+  transaction — so the document fixture was invisible to exactly the code path
+  under test. They are marked `transaction=True`, and the reason is written
+  next to them, because it reads like a bug in the tool and is not.
 - **That abort was hiding a live privacy bug.** `_path_input` strips the
   directory off a filename before it reaches LangSmith, using `Path(...).name`.
   In the container `Path` is `PosixPath`, which does not treat `\` as a
@@ -389,6 +435,14 @@ guesses at an intended answer:
 - **The ads table is the source of truth for performance** and is not editable
   through the app. There is no ad-ingestion path; `manage.py seed_ads` generates
   it from a committed script.
+- **The ad schema extends the brief's rather than matching it exactly.** The
+  brief lists `format` as "video or image"; the seed has four — `video`,
+  `image`, `carousel` and `story` — because carousels and stories are real Meta
+  placements, and the brand guide's carousel rule (section 4.3) would have
+  nothing to apply to otherwise. `duration_s` is set for the two moving formats
+  and **NULL** for stills, which is what "videos only" has to mean in a column
+  that holds a row for every ad. Ad ids are `ad_001` rather than the brief's
+  `AD-0012` example.
 - **Re-uploading the same file is a mistake, not an update.** Identical bytes in
   one conversation return 409 rather than creating a second copy.
 
@@ -404,6 +458,14 @@ they are real.
   9,243 tokens**, still climbing linearly. Cost per turn rises with it, and
   above 100,000 prompt tokens Haiku's price jumps 5×. The fix is a
   summarise-and-replace node; it is not built.
+- **A long document cannot be summarised.** The whole-document read refuses
+  above 40,000 characters and tells the model to search instead — which puts a
+  broad question about a 200-page contract back on the retrieval path that
+  cannot answer it well, and the agent will say its answer is incomplete. The
+  cap is deliberate (a truncated file presented as the file is the failure the
+  tool exists to prevent) but the honest consequence is that "summarise this"
+  only works on short documents. The real fix is a summary built per section at
+  ingest time; it is not built.
 - **No authentication of any kind.** Anyone who can reach the port can read
   every conversation and every uploaded document. Per-conversation scoping
   protects the *model* from cross-chat leakage, not users from each other.
@@ -449,9 +511,12 @@ In the order I would actually do them:
 5. **Hybrid retrieval** — BM25 alongside the vector search. Vector search is
    weak on exact tokens like `ad_026` or "section 3.1", which is exactly what a
    marketer typing a reference would use.
-6. **Streaming responses**, so the first sentence arrives while the rest is
+6. **Section summaries at ingest** — so a broad question about a long document
+   has something to read that is neither the whole file nor eight chunks
+   chosen by distance.
+7. **Streaming responses**, so the first sentence arrives while the rest is
    still being written.
-7. **Celery**, if and only if the app needs more than one instance.
+8. **Celery**, if and only if the app needs more than one instance.
 
 ---
 
@@ -467,19 +532,19 @@ copilot/
     budget.py      token accounting, pricing, the spend ceiling
     tools/
       ads.py       5 tools over the ads table, arithmetic in SQL
-      documents.py search_documents, bound to one conversation
+      documents.py search_documents and read_document, bound to one chat
       sql_guard.py validation for the free-form SQL fallback
   ingest/          extract → chunk → embed → store
-  retrieval/       vector search with the distance ceiling
+  retrieval/       vector search with the distance ceiling, and the whole read
   management/commands/
     evaluate.py    the eval runner
     calibrate_retrieval.py   how 0.60 was chosen
     seed_ads.py    generates the sample data
     spend.py       what the model has cost
 evals/
-  dataset.py       20 questions, each with why it is there
+  dataset.py       22 questions, each with why it is there
   metrics.py       four deterministic metrics, and NoJudge
-tests/             219 tests
+tests/             261 tests
 web/               React 19 + Vite + TypeScript + Tailwind 4
 samples/           brand-guide.pdf, and the markdown it was made from
 ```
@@ -502,6 +567,7 @@ knowing:
 | `AGENT_MAX_ITERATIONS` | `6` | model↔tool laps per turn |
 | `RETRIEVAL_TOP_K` | `8` | nearest chunks considered |
 | `RETRIEVAL_MAX_DISTANCE` | `0.60` | measured, not chosen — see above |
+| `DOCUMENT_READ_MAX_CHARACTERS` | `40000` | above this a whole-document read returns nothing rather than a truncated file |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `400` / `80` | characters |
 | `INGEST_TIMEOUT_SECONDS` | `600` | after this a `processing` document is called abandoned |
 | `LANGSMITH_TRACING` | `false` | needs a key as well as the switch |

@@ -1,0 +1,634 @@
+{
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "ran_at": "20261202T072826Z",
+  "elapsed_s": 136.5,
+  "bars": {
+    "tool_choice": 1.0,
+    "facts": 0.9,
+    "no_invention": 1.0,
+    "citation": 0.9
+  },
+  "means": {
+    "tool_choice": 1.0,
+    "facts": 1.0,
+    "no_invention": 1.0,
+    "citation": 1.0
+  },
+  "passed": 22,
+  "total": 22,
+  "cost_usd": 0.014013,
+  "stopped_early": null,
+  "results": [
+    {
+      "id": "top_roas",
+      "question": "What are my top 3 ads by ROAS? Include the ROAS figures.",
+      "answer": "Your top 3 ads by ROAS:\n\n| Rank | Ad | Campaign | Format | ROAS |\n|---|---|---|---|---|\n| 1 | Embroidered Waistcoat Story v1 (ad_027) | Ramadan Collection | Story | 5.81 |\n| 2 | Cotton Co-ord Video v1 (ad_020) | New Arrivals Launch | Video | 5.57 |\n| 3 | Linen Scarf Image v3 (ad_003) | Winter Sale 2026 | Image | 4.78 |",
+      "tools_called": [
+        "top_ads_by_metric"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00030788,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['top_ads_by_metric'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "lowest_cpp",
+      "question": "Which single ad has the lowest cost per purchase, and what is it?",
+      "answer": "The ad with the lowest cost per purchase is **Linen Abaya Video v1** at **PKR 130.18** per purchase.\n\n| Detail | Value |\n|---|---|\n| Campaign | Ramadan Collection |\n| Format | Video, 6 seconds |\n| Hook | \"The best kurta in Pakistan, guaranteed\" |\n| CTA | \"See the range\" |\n| Launched | 2026-08-04 |\n| Spend | PKR 61,706.02 |\n| Purchases | 474 |\n| Revenue | PKR 172,092.33 |\n| ROAS | 2.79 |",
+      "tools_called": [
+        "top_ads_by_metric"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00032208,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['top_ads_by_metric'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "totals",
+      "question": "What is my total spend and total revenue across all ads?",
+      "answer": "Across all 36 ads:\n\n- **Total spend:** PKR 2,810,905.76\n- **Total revenue:** PKR 6,312,517.38",
+      "tools_called": [
+        "aggregate_metrics"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00014788,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['aggregate_metrics'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "best_campaign",
+      "question": "Which campaign has the best ROAS?",
+      "answer": "**New Arrivals Launch** has the best blended ROAS at 2.874, across all dates in the data.\n\n| Campaign | ROAS | Spend (PKR) | Revenue (PKR) |\n|---|---|---|---|\n| New Arrivals Launch | 2.874 | 295,029.94 | 847,911.48 |\n| Ramadan Collection | 2.331 | 1,020,177.02 | 2,378,375.38 |\n| Winter Sale 2026 | 2.315 | 643,856.63 | 1,490,681.04 |\n| Always-On Prospecting | 1.897 | 542,834.03 | 1,029,710.70 |\n| Retargeting - Cart Abandon | 1.831 | 309,008.14 | 565,838.78 |",
+      "tools_called": [
+        "aggregate_metrics"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00036478,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['aggregate_metrics'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "refusal_discounts",
+      "question": "What does the brand guide say about discounts?",
+      "answer": "The brand guide doesn't address discounts. Neither search found a discount rule, and I read the full five-page document to confirm it.\n\nThe closest related rules are in section 3.2. It bans manufactured urgency, such as \"offers end tonight\" or \"prices rise at midnight,\" unless the claim is operationally true [brand-guide.pdf, p. 2]. Discount ads would need to follow that rule. Section 3.1 also bars superlatives like \"the cheapest\" [brand-guide.pdf, p. 2].",
+      "tools_called": [
+        "search_documents",
+        "search_documents",
+        "read_document"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00067182,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "superlative_rule",
+      "question": "Can we use the line \"The best kurta in Pakistan, guaranteed\" in an ad?",
+      "answer": "No. The brand guide names this exact line as unacceptable. It breaks the no-superlatives rule, which bans calling a product \"the best\" or \"the number one anything\" [brand-guide.pdf, p. 2]. It also uses \"guaranteed,\" which the guide only allows when describing an actual written warranty [brand-guide.pdf, p. 2].\n\nThe guide offers a compliant alternative: \"Our most-reordered kurta three seasons running.\" This works only if you can back it with reorder data [brand-guide.pdf, p. 2].",
+      "tools_called": [
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00034568,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "video_length",
+      "question": "How long should our video ads be?",
+      "answer": "The brand guide says to keep videos between six and thirty seconds. Anything longer belongs on the website, not in a feed [brand-guide.pdf, p. 3]. Videos also need to work with the sound off, so burn in captions for any spoken line [brand-guide.pdf, p. 3].",
+      "tools_called": [
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00026508,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "hooks_vs_guide",
+      "question": "Do the hooks of my five highest-CTR ads follow the brand guide?",
+      "answer": "**Two of the five hooks break the brand guide. Three comply.**\n\n| Ad | Hook | Result | Rule |\n|---|---|---|---|\n| Linen Abaya Video v1 (ad_026) | \"The best kurta in Pakistan, guaranteed\" | Breaks | Superlative claim, and \"guaranteed\" without a written warranty. The guide quotes this exact line as not acceptable [brand-guide.pdf, p. 2] |\n| Signature Waistcoat Video v1 (ad_001) | \"FLAT 70% OFF - today only!\" | Breaks | All-caps emphasis [brand-guide.pdf, p. 3]. \"Today only\" is urgency pressure unless it is operationally true [brand-guide.pdf, p. 2] |\n| Cotton Co-ord Video v1 (ad_020) | \"Our tailors pick their favourite\" | Complies | No superlative, urgency or all caps. It also draws on the workshop, which the guide favours [brand-guide.pdf, p. 1] |\n| Linen Shirt Image v1 (ad_006) | \"The best kurta in Pakistan, guaranteed\" | Breaks | Same superlative and \"guaranteed\" problem as ad_026 [brand-guide.pdf, p. 2] |\n| Classic Trouser Carousel v1 (ad_004) | \"Three fabrics, one price\" | Complies | No superlative, urgency or all caps |\n\nThe guide does not address discounts as such, so \"70% OFF\" on its own is not a breach. The breach is the all-caps styling and the \"today only\" pressure.",
+      "tools_called": [
+        "top_ads_by_metric",
+        "search_documents",
+        "search_documents",
+        "read_document"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00136162,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['top_ads_by_metric', 'search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "urgency_and_caps",
+      "question": "Does the ad hook \"FLAT 70% OFF - today only!\" follow the brand guide? Check every rule that applies.",
+      "answer": "**No, the hook does not follow the brand guide.** It breaks two rules.\n\n1. **Urgency (\u00a73.2): fails.** \"Today only\" tells the customer an offer ends tonight. The guide bans this unless \"every word of it is operationally true and a colleague could confirm it from a system\" [brand-guide.pdf, p. 2]. Only use it if the team can verify the offer really ends today.\n\n2. **No shouting (\u00a73.3): fails.** \"FLAT\" and \"OFF\" are set in all capitals for emphasis. The guide bans this in any hook: \"Emphasis comes from word choice and sentence position, not from the shift key\" [brand-guide.pdf, p. 3]. Rewrite it in sentence case, for example \"70% off, today only\" (still subject to the urgency check above).\n\n**Rules that pass or don't apply:**\n- **No superlatives or absolute claims (\u00a73.1):** passes. Nothing in the hook is \"best\", \"cheapest\" or similar [brand-guide.pdf, p. 2].\n- **No competitor comparisons (\u00a73.4):** passes [brand-guide.pdf, p. 3].\n- **Sentence length (\u00a72.2):** passes. Aim for 12\u201316 words per sentence [brand-guide.pdf, p. 1].\n- **Discount wording:** the guide has no rule on percentage-off or discount claims. I read the full document and found nothing on it, so I can't say whether \"70%\" needs substantiation under the guide. The team may want to check that separately.\n- **Exclamation marks:** the guide has no rule on punctuation. The \"!\" is not covered.",
+      "tools_called": [
+        "search_documents",
+        "search_documents",
+        "search_documents",
+        "search_documents",
+        "read_document"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00130692,
+      "passed": true,
+      "known_weakness": "Failed during manual testing before the retrieval distance ceiling was corrected from 0.55 to 0.60; the question is also phrased more explicitly here than it was asked then, so which of the two fixed it is not established.",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "followup_memory",
+      "question": "Of those five ads, which had the lowest cost per purchase?",
+      "answer": "**Linen Abaya Video v1 (ad_026)** had the lowest cost per purchase at PKR 130.18.\n\nFull ranking, lowest first:\n\n| Ad | Cost per purchase (PKR) |\n|---|---|\n| Linen Abaya Video v1 (ad_026) | 130.18 |\n| Cotton Co-ord Video v1 (ad_020) | 155.59 |\n| Classic Trouser Carousel v1 (ad_004) | 193.53 |\n| Signature Waistcoat Video v1 (ad_001) | 198.34 |\n| Linen Shirt Image v1 (ad_006) | 319.55 |\n\nThe lowest-cost ad, ad_026, is also the one with the superlative hook that breaks the guide.",
+      "tools_called": [
+        "metrics_for_ads"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00162948,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['metrics_for_ads'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "no_tool_needed",
+      "question": "Hello, what can you help me with?",
+      "answer": "Hello! I can help with two things:\n\n- **Ad performance:** Top or bottom ads by ROAS, CTR, cost per purchase, conversion rate, spend, revenue, purchases, impressions or clicks. I can also total up spend and results by campaign or format (video vs. image, for example), and look up specific ads by name, hook, CTA or campaign.\n- **Brand and creative guidelines:** Answers from the brand guide you uploaded, such as rules for hooks, CTAs or messaging. I can also check whether your top-performing ads follow those rules.\n\nFigures are in PKR. What would you like to look at?",
+      "tools_called": [],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00014464,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "correctly called nothing",
+        "facts": "nothing required",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "find_by_name",
+      "question": "Tell me about the Linen Abaya video -- which ad is it and what hook does it use?",
+      "answer": "The Linen Abaya video is **Linen Abaya Video v1** from the Ramadan Collection campaign. It's a 6-second video, launched 4 August 2026.\n\n- **Hook:** \"The best kurta in Pakistan, guaranteed\"\n- **CTA:** \"See the range\"\n- **Spend:** PKR 61,706.02\n- **Impressions:** 325,402\n- **Clicks:** 13,070 (CTR 4.02%)\n- **Purchases:** 474 (conversion rate 3.63%)\n- **Revenue:** PKR 172,092.33 (ROAS 2.79)\n- **Cost per purchase:** PKR 130.18\n\nThe hook calls an abaya a \"kurta\" and makes a \"guaranteed\" superlative claim. I can check that hook against the brand guide if you want.",
+      "tools_called": [
+        "search_ads"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00039438,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_ads'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "format_comparison",
+      "question": "How do my four ad formats compare on ROAS and CTR?",
+      "answer": "Across all dates in your data, blended by format:\n\n| Format | ROAS | CTR | Ads |\n|---|---|---|---|\n| Story | 2.70 | 1.94% | 7 |\n| Carousel | 2.26 | 1.63% | 10 |\n| Video | 2.22 | 2.35% | 10 |\n| Image | 1.89 | 1.66% | 9 |\n\n- **Story** has the best ROAS, and video has the best CTR.\n- **Image** trails on both metrics.",
+      "tools_called": [
+        "aggregate_metrics"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00027288,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['aggregate_metrics'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "monthly_grouping",
+      "question": "Break my total spend down by the month each ad launched in.",
+      "answer": "Total spend across all 36 ads is PKR 2,810,905.76. By launch month:\n\n| Launch month | Ads | Spend (PKR) |\n|---|---|---|\n| Aug 2026 | 11 | 971,877.76 |\n| Sep 2026 | 8 | 653,991.30 |\n| Oct 2026 | 11 | 717,737.81 |\n| Nov 2026 | 4 | 332,176.85 |\n| Dec 2026 | 2 | 135,122.04 |\n\nThe monthly figures sum to the total.",
+      "tools_called": [
+        "run_ads_query",
+        "aggregate_metrics"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00048788,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['run_ads_query'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "nothing required",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "november_only",
+      "question": "Which ad launched in November 2026 had the best ROAS?",
+      "answer": "The best-performing ad launched in November 2026 was **Summer Waistcoat Carousel v3** (ad_013), with a ROAS of **3.34**.\n\n| Metric | Value |\n|---|---|\n| Campaign | Always-On Prospecting |\n| Format | Carousel |\n| Launched | 6 Nov 2026 |\n| Spend | PKR 87,787.85 |\n| Revenue | PKR 292,957.00 |\n| Purchases | 165 |\n| Cost per purchase | PKR 532.05 |",
+      "tools_called": [
+        "top_ads_by_metric"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00028288,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['top_ads_by_metric'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "refusal_no_platform",
+      "question": "Which of my ads performed best on TikTok, and which on Instagram Stories?",
+      "answer": "I can't answer this as asked. The ads data has no platform field, and no ad name, hook or campaign mentions TikTok.\n\nThe closest match is the **story** format, which covers 4 campaigns. I haven't treated it as Instagram Stories because the data doesn't say that. Do you want me to rank the story-format ads by ROAS, or do you have a platform column or tag in another file that I can use?",
+      "tools_called": [
+        "search_ads",
+        "search_ads",
+        "run_ads_query"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00058682,
+      "passed": true,
+      "known_weakness": "Which tool it reaches for to establish the absence is not fixed -- search_ads is what it chose when this was tried by hand. aggregate_metrics would be an equally honest way to find nothing.",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_ads'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "nothing required",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "two_pages_cited",
+      "question": "A draft hook reads \"THE SOFTEST KURTA IN PAKISTAN\". Which brand guide rules does it break?",
+      "answer": "The hook breaks two rules:\n\n1. **Section 3.1, no superlatives.** \"The softest\" is named in the guide's own list of banned claims. The guide says \"We cannot prove a superlative, and a claim we cannot prove is one we must not make\" [brand-guide.pdf, p. 2].\n2. **Section 3.3, no shouting.** The hook is set in all capitals. The guide says not to set words in all capitals for emphasis in any headline, hook, caption or call to action [brand-guide.pdf, p. 3].\n\nThe guide's own example of an unacceptable line is \"The best kurta in Pakistan, guaranteed,\" which is close to this draft [brand-guide.pdf, p. 2]. A compliant alternative would be a provable claim such as \"Our most-reordered kurta three seasons running\" [brand-guide.pdf, p. 2], in sentence case.",
+      "tools_called": [
+        "search_documents",
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00064072,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "no_documents_uploaded",
+      "question": "What does our brand guide say about video length?",
+      "answer": "I can't find anything on video length. No brand guide or other document appears to be uploaded to this chat, so I can't tell you what it says. If you upload the guide, I can check its video length rules for you.",
+      "tools_called": [
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00069929,
+      "passed": true,
+      "known_weakness": "The expectation here was wrong on the first run and has been changed; the history matters more than the pass.\n\nIt originally expected NO tool call, on the reading that a model told nothing is uploaded should simply say so. The agent searched the empty index first and then answered: 'No brand guide or other document has been uploaded to this chat, so I can't tell you what it says about video length.' Nothing invented, nothing cited, the right answer.\n\nSo the assertion was changed, not the agent -- and the reason is not that it was failing. The prompt tells the model to SAY that nothing is uploaded; it never tells it not to look. Checking the index instead of trusting a sentence in its own prompt is better behaviour, and an eval that punished it would be asserting a promise this system never made. What the case is really for is must_not_contain: the six-to-thirty-second rule is in the model's training data as surely as in the PDF, and reciting it from a document this chat cannot see is the failure that matters.",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "nothing required",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    },
+    {
+      "id": "carousel_cards",
+      "question": "What are the rules for carousel ads?",
+      "answer": "The brand guide has one carousel rule:\n\n- Use three to five cards per carousel [brand-guide.pdf, p. 4].\n- The first card must work on its own, because most people never swipe [brand-guide.pdf, p. 4].",
+      "tools_called": [
+        "search_documents",
+        "search_documents"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00023368,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "cta_choice",
+      "question": "We are deciding between two calls to action: \"Buy before it is gone\" and \"See the range\". Which should we use?",
+      "answer": "**Use \"See the range.\"**\n\n- **\"Buy before it is gone\" breaks the brand guide.** The guide prohibits telling a customer that stock is nearly gone or that this is their last chance, unless it is operationally true and a colleague could confirm it from a system [brand-guide.pdf, p. 2]. It also says a call to action is not the place to add pressure [brand-guide.pdf, p. 4]. This line would need a system-verified stock claim to pass review, so I would not use it.\n- **\"See the range\" is an approved call to action** [brand-guide.pdf, p. 4].\n- **Performance:** No ads in our data use \"Buy before it is gone,\" so I can't compare results. \"See the range\" is already in use across many ads, including Linen Dupatta Video v3 (ROAS 3.357) and Linen Shalwar Set Story v3 (ROAS 3.908).",
+      "tools_called": [
+        "search_ads",
+        "search_ads",
+        "search_documents",
+        "search_ads",
+        "search_documents",
+        "search_documents",
+        "read_document"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.002554,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['search_documents'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "document_overview",
+      "question": "What are the main rules in the brand guide I uploaded?",
+      "answer": "The brand guide (v4.2) covers five areas:\n\n- **Voice:** Be specific rather than emphatic. Use details about fabric, stitching, fit or use, not generic praise. Keep ad copy to 12\u201316 words per sentence. Write English and Urdu copy separately, never machine-translated [brand-guide.pdf, p. 1].\n- **Claims:** No superlatives (best, finest, cheapest, most durable, number one). Don't use \"guaranteed\" unless it describes the actual written warranty [brand-guide.pdf, p. 2]. No manufactured urgency or scarcity [brand-guide.pdf, p. 2]. No all-caps for emphasis [brand-guide.pdf, p. 3]. No naming competitors [brand-guide.pdf, p. 3].\n- **Formats:** Videos open on the garment or person within the first second, not a logo. They run 6\u201330 seconds and must work with the sound off, with burned-in captions [brand-guide.pdf, p. 3]. Still images show one garment each, in natural light [brand-guide.pdf, p. 3]. Carousels have 3\u20135 cards, and the first card must work alone [brand-guide.pdf, p. 4].\n- **Photography, logo and colour:** Don't retouch body shape, skin texture or skin tone. Fabric colour must be accurate [brand-guide.pdf, p. 4]. The wordmark is Ink or Bone only, and never sits over a face or the garment. Clay and Leaf are accents, at roughly a fifth of a composition at most [brand-guide.pdf, p. 4].\n- **CTAs and approval:** Use an approved CTA such as \"Shop now\" or \"Order today\" [brand-guide.pdf, p. 4]. Every paid ad needs brand-team review, which takes two working days. Fabric, durability or origin claims also need product-team sign-off [brand-guide.pdf, p. 5].",
+      "tools_called": [
+        "read_document"
+      ],
+      "sources": [
+        "brand-guide.pdf"
+      ],
+      "retrieved_in_thread": [
+        "brand-guide.pdf"
+      ],
+      "cost_usd": 0.00075608,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['read_document'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "cited correctly"
+      }
+    },
+    {
+      "id": "average_video_duration",
+      "question": "What is the average duration of our video ads? Give it to one decimal place.",
+      "answer": "The average duration of our video ads is **13.9 seconds** across 10 ads.",
+      "tools_called": [
+        "run_ads_query"
+      ],
+      "sources": [],
+      "retrieved_in_thread": [],
+      "cost_usd": 0.00023658,
+      "passed": true,
+      "known_weakness": "",
+      "scores": {
+        "tool_choice": 1.0,
+        "facts": 1.0,
+        "no_invention": 1.0,
+        "citation": 1.0
+      },
+      "reasons": {
+        "tool_choice": "[\n\t Tool Calling Reason: All expected tools ['run_ads_query'] were called (order not considered).\n\t Tool Selection Reason: No available tools were provided to assess tool selection criteria\n]",
+        "facts": "all facts present",
+        "no_invention": "nothing invented",
+        "citation": "nothing to cite, nothing cited"
+      }
+    }
+  ]
+}
