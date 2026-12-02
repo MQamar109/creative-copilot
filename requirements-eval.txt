@@ -1,0 +1,17 @@
+# Evaluation-only dependencies. Kept out of requirements.txt on purpose.
+#
+# deepeval pins click<8.4.0 while huggingface-hub (pulled in by
+# sentence-transformers, which the app needs to embed) pins click>=8.4.2.
+# The two cannot both be satisfied by pip's resolver, although both
+# packages work fine at either version -- neither uses the parts of click
+# that changed. Installing the evals separately means the running
+# application's dependency set stays resolvable, and the conflict is a
+# developer-machine problem rather than a deployment one.
+#
+#     pip install -r requirements.txt
+#     pip install -r requirements-eval.txt     # evals only
+#
+# If pip refuses, add --no-deps: deepeval's own runtime needs are already
+# satisfied by requirements.txt.
+
+deepeval==4.3.7
