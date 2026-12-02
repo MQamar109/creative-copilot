@@ -193,3 +193,40 @@ class Conversation(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+
+class ModelCall(models.Model):
+    """One call to the language model, and what it cost.
+
+    Written after every call. Two things depend on this table:
+
+      * the README has to quote a cost per chat turn, and a measured
+        average beats an estimate from a price list;
+      * `MAX_SPEND_USD` is enforced by summing this column before each
+        call, which is what stops a looping agent from quietly eating a
+        prepaid balance.
+
+    `conversation` is SET_NULL rather than CASCADE on purpose: deleting a
+    chat must not erase the record of money that was already spent on it.
+    """
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="model_calls",
+    )
+    model = models.CharField(max_length=64)
+    input_tokens = models.IntegerField(default=0)
+    output_tokens = models.IntegerField(default=0)
+    cache_read_tokens = models.IntegerField(default=0)
+    cache_write_tokens = models.IntegerField(default=0)
+    # Eight decimal places because one Haiku call costs about $0.0008 and
+    # rounding it to the cent would record every call as free.
+    cost_usd = models.DecimalField(max_digits=12, decimal_places=8)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "model_calls"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.model} ${self.cost_usd:.6f}"

@@ -1,27 +1,39 @@
+# Direct dependencies only, pinned to the versions the test suite actually
+# runs against. Transitive packages are left to pip.
+#
+# These pins were corrected in Phase 4. The earlier numbers were written
+# from memory and pip had resolved something else entirely -- langchain-core
+# 1.8.5 was installed against a pin of 0.3.28 -- so `pip install -r` on a
+# clean machine would have produced a different, untested project. If you
+# change a version here, run the suite before committing it.
+
 # --- web ---------------------------------------------------------------
 Django==5.0.11
 djangorestframework==3.15.2
-dj-database-url==2.3.0
+dj-database-url==2.2.0
 python-dotenv==1.0.1
 gunicorn==23.0.0
 
 # --- database ----------------------------------------------------------
 psycopg[binary]==3.2.3
+# The checkpointer needs a connection pool of its own; see
+# copilot/agent/graph.py for why it does not borrow Django's connection.
+psycopg-pool==3.3.3
 pgvector==0.3.6
 
 # --- agent -------------------------------------------------------------
-langgraph==0.2.60
-langgraph-checkpoint-postgres==2.0.9
-langchain-core==0.3.28
-langchain-anthropic==0.3.1
-langchain-text-splitters==0.3.4
+langgraph==1.2.25
+langgraph-checkpoint-postgres==3.2.1
+langchain-core==1.8.5
+langchain-anthropic==1.7.13
+langchain-text-splitters==1.2.0
 
 # --- ingestion ---------------------------------------------------------
-pypdf==5.1.0
-sentence-transformers==3.3.1
+pypdf==7.2.0
+sentence-transformers==6.3.0
 
 # --- observability -----------------------------------------------------
-langsmith==0.2.10
+langsmith==0.16.4
 
 # --- tests -------------------------------------------------------------
 pytest==8.3.4
