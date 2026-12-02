@@ -17,7 +17,14 @@ services:
 
   app:
     build: .
-    env_file: .env
+    # Optional on purpose. A fresh clone has .env.example but no .env, and
+    # a required env_file makes `docker compose up` fail before anything
+    # starts. This way the stack comes up, /api/health honestly reports
+    # anthropic_key_present: false, and a chat request answers 503 with a
+    # sentence saying what is missing.
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql://copilot:copilot@db:5432/copilot
     ports:
@@ -33,7 +40,6 @@ services:
       - ./evals:/srv/evals
       - ./tests:/srv/tests
       - ./samples:/srv/samples
-      - ./web:/srv/web
       - uploads:/srv/uploads
     # migrate is idempotent; seed_ads is a no-op once the table has rows.
     # So `docker compose up` works on a fresh clone and on a restart.
@@ -49,6 +55,33 @@ services:
       gunicorn config.wsgi:application --bind 0.0.0.0:8000
       --workers 1 --threads 8 --timeout 120 --access-logfile -"
 
+  # Vite's dev server, for working on the interface with hot reload. It is
+  # behind a profile, so plain `docker compose up` never starts it and a
+  # reviewer's one-command run is untouched:
+  #
+  #     docker compose --profile dev up     ->  http://localhost:5173
+  #
+  # The dev server proxies /api to the app service, so the browser talks to
+  # one origin and there is no CORS handling anywhere in the project.
+  ui:
+    profiles: ["dev"]
+    image: node:22-alpine
+    working_dir: /ui
+    environment:
+      VITE_API_TARGET: http://app:8000
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./web:/ui
+      - ui_modules:/ui/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - app
+
 volumes:
   pgdata:
   uploads:
+  # Kept in a volume so the container's Linux install of node_modules does
+  # not overwrite the host's, and vice versa -- esbuild ships a different
+  # binary per platform and the two cannot share a directory.
+  ui_modules:

@@ -9,3 +9,7 @@ uploads/
 *.egg-info/
 .DS_Store
 .deepeval/
+web/node_modules/
+web/dist/
+.static/
+web/*.tsbuildinfo

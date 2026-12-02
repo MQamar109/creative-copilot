@@ -13,6 +13,10 @@ djangorestframework==3.15.2
 dj-database-url==2.2.0
 python-dotenv==1.0.1
 gunicorn==23.0.0
+# Serves the built React bundle. gunicorn serves no static files and
+# django.contrib.staticfiles only does so under `runserver`, so without
+# this the page would 404 in Docker while working in development.
+whitenoise==6.12.0
 
 # --- database ----------------------------------------------------------
 psycopg[binary]==3.2.3

@@ -1,0 +1,34 @@
+# Keep the build context small and keep host state out of the image.
+#
+# .venv and node_modules are the big ones: both are platform-specific
+# installs that the image builds for itself, and copying them in would make
+# the image larger and, worse, let a host-built binary shadow the one that
+# was installed for the container's platform.
+.venv/
+venv/
+web/node_modules/
+web/dist/
+
+# Baked into the image by the Dockerfile's own download step. A host copy
+# landing on top of it would replace a verified download with whatever is
+# on this machine.
+.models/
+
+.git/
+.gitignore
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.deepeval/
+.static/
+
+# Runtime state, not source. Uploads live in a named volume.
+uploads/
+.env
+
+# Developer-only notes and editor settings.
+*.log
+.DS_Store
+.idea/
+.vscode/

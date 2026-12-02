@@ -11,6 +11,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import IntegrityError, connection
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes
@@ -305,6 +306,42 @@ def search(request):
             for p in passages
         ],
     })
+
+
+# --- the page ---------------------------------------------------------
+
+def index(request):
+    """Serve the built single-page app at /.
+
+    Not a TemplateView: index.html is build output, not a Django template,
+    and routing it through the template engine would mean the engine
+    parsing Vite's hashed asset tags for no reason.
+
+    When no build is present the API still works, so this answers with the
+    two commands that produce one rather than a 404 that looks like the
+    whole app is broken.
+    """
+    if settings.FRONTEND_DIR:
+        page = settings.FRONTEND_DIR / "index.html"
+        if page.is_file():
+            return FileResponse(page.open("rb"), content_type="text/html")
+
+    return HttpResponse(
+        "<!doctype html><meta charset='utf-8'>"
+        "<title>Creative Copilot</title>"
+        "<body style=\"font:14px/1.6 system-ui;max-width:34rem;"
+        "margin:4rem auto;padding:0 1.5rem;background:#0b0b0d;color:#e8e8ee\">"
+        "<h1 style='font-size:1.1rem'>The frontend has not been built</h1>"
+        "<p>The API is running and <code>/api/health</code> works. "
+        "To build the page:</p>"
+        "<pre style=\"background:#1e1e24;padding:.75rem 1rem;border-radius:.5rem;"
+        "overflow:auto\">cd web\nnpm install\nnpm run build</pre>"
+        "<p><code>docker compose up</code> does this for you; this message "
+        "means Django is running outside the image without a local build.</p>"
+        "</body>",
+        content_type="text/html",
+        status=200,
+    )
 
 
 def _error(detail: str, code: int = status.HTTP_400_BAD_REQUEST) -> Response:

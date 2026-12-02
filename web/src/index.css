@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+/* Tailwind 4 takes its design tokens from CSS, not a JS config file.
+   Only what the interface actually uses is declared here: one neutral
+   ramp and one accent. A second accent would have to earn its place. */
+@theme {
+  --color-ink-950: #0b0b0d;
+  --color-ink-900: #121215;
+  --color-ink-850: #17171b;
+  --color-ink-800: #1e1e24;
+  --color-ink-700: #2a2a32;
+  --color-ink-600: #3a3a45;
+  --color-ink-400: #71717f;
+  --color-ink-300: #9b9baa;
+  --color-ink-200: #c9c9d4;
+  --color-ink-100: #e8e8ee;
+
+  --color-flare-500: #e0893a;
+  --color-flare-400: #eda258;
+  --color-flare-300: #f5bd85;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbars that do not fight the dark surface they sit on. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-700) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-ink-700);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* Answers come back as light markdown -- tables, bold, the occasional
+   list. Rather than ship a markdown renderer for that, the few tags the
+   model actually emits are styled here and the rest is plain text. */
+.answer :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.875rem 0;
+  font-size: 0.8125rem;
+}
+
+.answer :where(th) {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-ink-300);
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-ink-700);
+  white-space: nowrap;
+}
+
+.answer :where(td) {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-ink-800);
+  vertical-align: top;
+}
+
+.answer :where(tr):last-child :where(td) {
+  border-bottom: none;
+}
+
+.answer :where(strong) {
+  color: var(--color-ink-100);
+  font-weight: 600;
+}
+
+.answer :where(ul, ol) {
+  margin: 0.625rem 0;
+  padding-left: 1.25rem;
+}
+
+.answer :where(li) {
+  margin: 0.25rem 0;
+}
+
+.answer :where(code) {
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+  background: var(--color-ink-800);
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+}
+
+.answer :where(p) {
+  margin: 0.5rem 0;
+}
+
+.answer :where(p):first-child {
+  margin-top: 0;
+}
+
+.answer :where(p):last-child {
+  margin-bottom: 0;
+}
+
+.answer :where(h3, h4, h5, h6) {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink-100);
+  margin: 1rem 0 0.375rem;
+}
+
+/* A citation is the load-bearing part of a grounded answer, so it is
+   marked rather than left as bracketed prose a reader skims past. */
+.answer :where(.cite) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--color-flare-500) 14%, transparent);
+  color: var(--color-flare-300);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.answer :where(.cite-page) {
+  color: color-mix(in oklab, var(--color-flare-300) 70%, transparent);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}
