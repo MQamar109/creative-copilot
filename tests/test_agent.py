@@ -290,11 +290,46 @@ def test_a_long_prompt_is_charged_at_the_long_rate():
 
 def test_cache_reads_count_towards_the_prompt_length():
     """Anthropic counts cache reads in the prompt length that picks the
-    rate card. A cached 99,000-token prefix plus a new question is a long
-    prompt, however small `input_tokens` looks on its own."""
-    cheap = cost_usd("claude-haiku-5-5", 1_000, 0, cache_read_tokens=50_000)
-    dear = cost_usd("claude-haiku-5-5", 1_000, 0, cache_read_tokens=150_000)
+    rate card. A mostly cached prompt can still be a long prompt.
+
+    `input_tokens` is the whole prompt here, cache included -- see
+    `usage_from` -- so both calls below describe a prompt of exactly that
+    size, of which all but 1,000 tokens came from cache. The earlier
+    version of this test passed 1,000 with a 150,000-token cache read,
+    which describes nothing real: a 1,000-token prompt cannot contain
+    150,000 cached tokens. It happened to pass anyway, which is the worst
+    way for a test to behave.
+    """
+    cheap = cost_usd("claude-haiku-5-5", 51_000, 0, cache_read_tokens=50_000)
+    dear = cost_usd("claude-haiku-5-5", 151_000, 0, cache_read_tokens=150_000)
     assert dear / 151_000 > cheap / 51_000
+
+
+def test_cached_tokens_are_not_also_charged_at_the_full_input_rate():
+    """The double count, pinned.
+
+    `input_tokens` already contains the cache read. Charging it whole and
+    then adding the cache read on top bills that prefix twice -- once at
+    ten times its real price. Recorded spend ran 2x reality until this
+    was measured against a real run, in the conservative direction, so
+    nothing overspent and nothing complained.
+    """
+    # 3,000-token prompt, 2,752 of it from cache: only 248 tokens are new.
+    actual = cost_usd("claude-haiku-5-5", 3_000, 0, cache_read_tokens=2_752)
+    expected = (Decimal(248) * Decimal("0.10")
+                + Decimal(2_752) * Decimal("0.01")) / Decimal(1_000_000)
+    assert actual == expected
+
+    # What the bug produced, for contrast: the whole prompt at full rate.
+    double_counted = (Decimal(3_000) * Decimal("0.10")
+                      + Decimal(2_752) * Decimal("0.01")) / Decimal(1_000_000)
+    assert double_counted > actual * 3
+
+
+def test_a_fully_cached_prompt_costs_only_the_cache_rate():
+    """Nothing new in the prompt means nothing at the input rate."""
+    assert (cost_usd("claude-haiku-5-5", 2_752, 0, cache_read_tokens=2_752)
+            == Decimal(2_752) * Decimal("0.01") / Decimal(1_000_000))
 
 
 def test_a_typical_turn_costs_about_a_tenth_of_a_cent():
@@ -321,6 +356,36 @@ def test_usage_is_read_off_the_response():
         "input_tokens": 10, "output_tokens": 2,
         "cache_read_tokens": 7, "cache_write_tokens": 3,
     }
+
+
+def test_cache_writes_are_read_from_the_per_lifetime_split():
+    """Anthropic reports a cache write twice and langchain keeps one copy.
+
+    The write appears as `cache_creation` and again split by cache
+    lifetime. When the split is present langchain-anthropic zeroes the
+    combined key so the two are not added together -- so reading only
+    `cache_creation`, as this did, recorded every write as zero. A run
+    with 93 cache hits and not one recorded write is what exposed it.
+    """
+    message = AIMessage(content="x", usage_metadata={
+        "input_tokens": 2_900, "output_tokens": 5, "total_tokens": 2_905,
+        "input_token_details": {
+            "cache_read": 0,
+            "cache_creation": 0,            # zeroed by langchain
+            "ephemeral_5m_input_tokens": 2_752,
+            "ephemeral_1h_input_tokens": 0,
+        },
+    })
+    assert budget.usage_from(message)["cache_write_tokens"] == 2_752
+
+
+def test_cache_writes_still_read_the_combined_key_when_it_is_the_only_one():
+    """The other shape, so an SDK that stops sending the split still bills."""
+    message = AIMessage(content="x", usage_metadata={
+        "input_tokens": 2_900, "output_tokens": 5, "total_tokens": 2_905,
+        "input_token_details": {"cache_read": 0, "cache_creation": 2_752},
+    })
+    assert budget.usage_from(message)["cache_write_tokens"] == 2_752
 
 
 def test_a_response_without_usage_is_still_recorded():

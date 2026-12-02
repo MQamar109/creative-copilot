@@ -194,3 +194,14 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 # so ten uploads queue instead of spawning ten threads. See copilot/tasks.py
 # for why this is not Celery.
 INGEST_WORKERS = int(os.environ.get("INGEST_WORKERS", "2"))
+
+# How long a document may sit on "processing" before it is treated as
+# abandoned. The pipeline catches everything it can raise, so a row only
+# gets stuck when the process itself dies -- a container restart, an OOM
+# kill, a hard stop mid-embedding. Without a ceiling that row stays
+# "processing" forever and the browser polls it forever, which looks
+# identical to a slow upload and never resolves.
+#
+# Ten minutes is deliberately generous: a 200-page PDF is minutes of
+# embedding on a CPU, and calling a live job dead is worse than waiting.
+INGEST_TIMEOUT_SECONDS = int(os.environ.get("INGEST_TIMEOUT_SECONDS", "600"))

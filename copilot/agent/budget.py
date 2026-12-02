@@ -68,9 +68,13 @@ def _rate(ceiling: float, inp: str, out: str, c_read: str, c_write: str) -> Rate
 # Read from Anthropic's pricing page on 2 Dec 2026. Cache-write figures are
 # the 5-minute rate, which is the only one this project uses.
 #
-# Deliberately short. Adding Sonnet or Opus here means looking their prices
-# up rather than guessing them, and until someone does, switching to one
-# fails loudly in get_llm() instead of quietly disabling the ceiling.
+# Deliberately short. Adding a model here means looking its prices up
+# rather than guessing them, and until someone does, switching to one
+# fails loudly in assert_within_budget() instead of quietly disabling the
+# ceiling. The error names this file, the variable, the pricing page and
+# the models that are priced, so a reviewer who swaps the model is told
+# what to do rather than left guessing -- which is why no speculative
+# rows are kept here for models this project does not run.
 PRICING: dict[str, tuple[Rate, ...]] = {
     "claude-haiku-5-5": (
         _rate(100_000, "0.10", "0.50", "0.01", "0.125"),
@@ -102,14 +106,31 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int,
              cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> Decimal:
     """What one call cost, in dollars.
 
+    **`input_tokens` is the whole prompt, cache included.** That is the
+    convention LangChain normalises every provider to, and it is the
+    opposite of the raw Anthropic field of the same name -- see
+    `usage_from` below, which is where the number comes from. So the
+    tokens billed at the full input rate are what is left after the
+    cached ones are taken out, and the cached ones are charged once, at
+    their own rate. Charging `input_tokens` in full *and* adding
+    `cache_read_tokens` on top bills the cached prefix twice, once at ten
+    times its real price; this function did exactly that until the
+    double count was measured against a real run.
+
+    Clamped at zero rather than trusted: the subtraction only makes sense
+    while the caller honours the convention above, and a negative price is
+    a worse failure than a slightly wrong one.
+
     Thinking tokens are not a separate category: Anthropic counts them in
     `output_tokens`, which is why `effort` is set low in llm.py -- thinking
     is billed at the output rate, five times the input rate on Haiku.
     """
-    prompt_tokens = input_tokens + cache_read_tokens + cache_write_tokens
-    row = rate_for(model, prompt_tokens)
+    fresh_tokens = max(input_tokens - cache_read_tokens - cache_write_tokens, 0)
+    # The rate card is chosen by the whole prompt, cache reads and writes
+    # included, which `input_tokens` already is.
+    row = rate_for(model, input_tokens)
     return (
-        Decimal(input_tokens) * row.input_usd
+        Decimal(fresh_tokens) * row.input_usd
         + Decimal(output_tokens) * row.output_usd
         + Decimal(cache_read_tokens) * row.cache_read_usd
         + Decimal(cache_write_tokens) * row.cache_write_usd
@@ -153,8 +174,22 @@ def usage_from(message) -> dict[str, int]:
 
     langchain-core normalises every provider's usage into
     `usage_metadata`, with cache numbers nested under
-    `input_token_details`. Anthropic reports `input_tokens` exclusive of
-    cache reads, so the three add up rather than overlapping.
+    `input_token_details`.
+
+    **The `input_tokens` here is the whole prompt.** The raw Anthropic
+    field of that name excludes cached tokens -- "tokens after the last
+    cache breakpoint" -- but langchain-anthropic adds the cache reads and
+    writes back before handing it over, so what arrives is the total.
+    Two different numbers wear the same name, and the one in this dict is
+    the inclusive one. `cost_usd` above depends on that.
+
+    Cache writes need both keys. Anthropic reports them twice: once as
+    `cache_creation_input_tokens`, and once split by cache lifetime into
+    `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`. When the
+    split is present langchain-anthropic zeroes the combined key so the
+    two are not added together, so reading only `cache_creation` recorded
+    every write as zero -- which is what it did until a run with 93 cache
+    hits and not one recorded write gave it away.
 
     Returns zeros rather than raising when a response carries no usage at
     all -- a mocked model in a test, for instance. A zero-cost row is
@@ -162,11 +197,15 @@ def usage_from(message) -> dict[str, int]:
     """
     usage = getattr(message, "usage_metadata", None) or {}
     details = usage.get("input_token_details") or {}
+
+    by_ttl = (int(details.get("ephemeral_5m_input_tokens") or 0)
+              + int(details.get("ephemeral_1h_input_tokens") or 0))
+
     return {
         "input_tokens": int(usage.get("input_tokens") or 0),
         "output_tokens": int(usage.get("output_tokens") or 0),
         "cache_read_tokens": int(details.get("cache_read") or 0),
-        "cache_write_tokens": int(details.get("cache_creation") or 0),
+        "cache_write_tokens": by_ttl or int(details.get("cache_creation") or 0),
     }
 
 

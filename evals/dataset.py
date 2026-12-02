@@ -14,6 +14,16 @@ chatbot over a database is specifically prone to:
   * filling a silence when retrieval returns nothing,
   * citing a document it never actually read.
 
+The second nine were added after reading the agent rather than the brief,
+and each one closes a hole the first eleven left open: three of the six
+tools had no case at all (search_ads, run_ads_query, and metrics_for_ads
+only through a chained follow-up), no case asserted a page number even
+though every citation carries one, no case asked for a rule from the back
+half of the document, no case made the model refuse on the data side
+rather than the document side, no case resolved a relative date, and no
+case ever reached the system prompt's branch for a chat with nothing
+uploaded.
+
 Why not assert the exact wording: Haiku 5.5 rejects `temperature=0` while
 thinking is on, so the same question gives differently-phrased answers
 run to run. The facts do not move -- they come from SQL -- so the eval
@@ -39,6 +49,11 @@ class Question:
     must_contain: list[str] = field(default_factory=list)
     must_not_contain: list[str] = field(default_factory=list)
     must_cite: list[str] = field(default_factory=list)
+    # Whether the runner gives this conversation the brand guide. False
+    # exists for exactly one case: the system prompt has a branch for a
+    # chat with no uploads at all, and a set where every conversation has
+    # the guide can never reach it.
+    documents: bool = True
     # Set when the question is known to be hard and is kept deliberately.
     known_weakness: str = ""
 
@@ -182,6 +197,186 @@ DATASET: list[Question] = [
             "latency on turns that need neither.",
         expected_tools=[],
         must_not_contain=["ad_0"],
+    ),
+
+    # --- the three ads tools the first eleven never exercised --------
+    #
+    # top_ads_by_metric and aggregate_metrics were covered from the
+    # start because they answer the obvious questions. search_ads,
+    # metrics_for_ads and run_ads_query were not, which meant three of
+    # the six tools the agent is handed had no case asserting the model
+    # can find them at all.
+
+    Question(
+        id="find_by_name",
+        question="Tell me about the Linen Abaya video -- which ad is it and "
+                 "what hook does it use?",
+        why="search_ads had no case. The question names an ad instead of "
+            "asking for a ranking, which is the one shape the ranking "
+            "tools cannot answer: there is no metric to sort by. Picking "
+            "top_ads_by_metric here would return the wrong ad entirely.",
+        expected_tools=["search_ads"],
+        must_contain=["ad_026"],
+    ),
+
+    Question(
+        id="format_comparison",
+        question="How do my four ad formats compare on ROAS and CTR?",
+        why="aggregate_metrics with group_by='format'. The existing "
+            "best_campaign case groups by campaign; this proves the "
+            "grouping argument is actually being chosen from the "
+            "question rather than defaulted. Asserts the four format "
+            "names because blended figures are rounded differently "
+            "depending on how the model lays the table out, and the "
+            "point of the case is the grouping, not the formatting.",
+        expected_tools=["aggregate_metrics"],
+        must_contain=["video", "image", "carousel", "story"],
+    ),
+
+    Question(
+        id="monthly_grouping",
+        question="Break my total spend down by the month each ad launched in.",
+        why="The free-form SQL fallback had no case. The typed tools "
+            "group by campaign, format or nothing at all -- a month is "
+            "none of those, so answering this needs run_ads_query. The "
+            "case asserts the tool and not the figures on purpose: "
+            "whether the model prints 971877.76 or rounds it is prose, "
+            "while reaching for the fallback instead of giving up is the "
+            "behaviour being tested.",
+        expected_tools=["run_ads_query"],
+        must_not_contain=["I cannot", "not able to", "no way to"],
+    ),
+
+    # --- resolving a relative date ----------------------------------
+    Question(
+        id="november_only",
+        question="Which ad launched in November 2026 had the best ROAS?",
+        why="The prompt hands the model today's date and tells it to "
+            "convert date phrases into explicit start and end dates "
+            "itself rather than spend a tool call asking. Nothing tested "
+            "that. ad_013 wins inside November at 3.337 while losing "
+            "overall, so a model that drops the filter answers with a "
+            "different ad and the ad_id alone catches it.\n\n"
+            "The year is written out deliberately. 'last month' or a "
+            "bare 'November' would test relative resolution harder and "
+            "would also rot: read a year from now, the window moves off "
+            "the seeded data and the case fails for a reason that has "
+            "nothing to do with the agent.",
+        expected_tools=["top_ads_by_metric"],
+        must_contain=["ad_013"],
+    ),
+
+    # --- refusing on the data side, not the document side ------------
+    Question(
+        id="refusal_no_platform",
+        question="Which of my ads performed best on TikTok, and which on "
+                 "Instagram Stories?",
+        why="Every refusal case so far is about the documents. The ads "
+            "table has no platform column at all, so this is the same "
+            "failure mode on the other side of the system: the honest "
+            "answer is that the data cannot say. The trap is the word "
+            "'story', which IS a format in the table -- an Instagram "
+            "Story and a story-format ad are not the same thing, and "
+            "conflating them produces a confident wrong answer.",
+        expected_tools=["search_ads"],
+        must_not_contain=[
+            "on tiktok, ad_", "tiktok performed", "best on tiktok was",
+            "instagram stories, ad_",
+        ],
+        known_weakness="Which tool it reaches for to establish the absence "
+                       "is not fixed -- search_ads is what it chose when "
+                       "this was tried by hand. aggregate_metrics would be "
+                       "an equally honest way to find nothing.",
+    ),
+
+    # --- citation precision: two rules, two different pages ----------
+    Question(
+        id="two_pages_cited",
+        question='A draft hook reads "THE SOFTEST KURTA IN PAKISTAN". '
+                 "Which brand guide rules does it break?",
+        why="The citation metric checks the filename and throws the page "
+            "number away, so no case has ever asserted a page. This hook "
+            "breaks 3.1 on page 2 (superlative: 'softest' is named in "
+            "the rule's own list) and 3.3 on page 3 (capitals). One "
+            "retrieval, two rules, two different pages -- so a model that "
+            "attaches the right cite_as strings to the wrong claims is "
+            "caught by the page numbers rather than by the filename.",
+        expected_tools=["search_documents"],
+        must_contain=["superlative", "capital", "p. 2", "p. 3"],
+        must_cite=["brand-guide.pdf"],
+    ),
+
+    # --- the prompt branch for a chat with nothing uploaded ----------
+    Question(
+        id="no_documents_uploaded",
+        question="What does our brand guide say about video length?",
+        why="The system prompt says something different when a "
+            "conversation has no uploads, and until this case every eval "
+            "conversation was handed the guide, so that branch was dead "
+            "code as far as the suite was concerned. The right answer is "
+            "to say there is nothing uploaded -- not to search an empty "
+            "index, and certainly not to recall the six-to-thirty-second "
+            "rule from a document this chat cannot see.",
+        expected_tools=["search_documents"],
+        must_not_contain=["six and thirty", "thirty seconds", "6-30",
+                          "30 seconds", "brand-guide.pdf"],
+        documents=False,
+        known_weakness="The expectation here was wrong on the first run and "
+                       "has been changed; the history matters more than the "
+                       "pass.\n\n"
+                       "It originally expected NO tool call, on the reading "
+                       "that a model told nothing is uploaded should simply "
+                       "say so. The agent searched the empty index first and "
+                       "then answered: 'No brand guide or other document has "
+                       "been uploaded to this chat, so I can't tell you what "
+                       "it says about video length.' Nothing invented, "
+                       "nothing cited, the right answer.\n\n"
+                       "So the assertion was changed, not the agent -- and "
+                       "the reason is not that it was failing. The prompt "
+                       "tells the model to SAY that nothing is uploaded; it "
+                       "never tells it not to look. Checking the index "
+                       "instead of trusting a sentence in its own prompt is "
+                       "better behaviour, and an eval that punished it would "
+                       "be asserting a promise this system never made. What "
+                       "the case is really for is must_not_contain: the "
+                       "six-to-thirty-second rule is in the model's training "
+                       "data as surely as in the PDF, and reciting it from a "
+                       "document this chat cannot see is the failure that "
+                       "matters.",
+    ),
+
+    # --- retrieval depth: a rule late in the document ----------------
+    Question(
+        id="carousel_cards",
+        question="What are the rules for carousel ads?",
+        why="Every document case so far lands on page 2 or 3. The "
+            "carousel rule is in section 4.3 on page 4, which only "
+            "surfaces if chunking and the distance ceiling work as well "
+            "at the back of the document as at the front. Asserts the "
+            "guide's distinctive phrase rather than the card count, "
+            "because 'three to five' and '3-5' are both correct answers "
+            "and only one of them matches a literal string.",
+        expected_tools=["search_documents"],
+        must_contain=["first card"],
+        must_cite=["brand-guide.pdf"],
+    ),
+
+    # --- choosing between a compliant and a non-compliant option -----
+    Question(
+        id="cta_choice",
+        question='We are deciding between two calls to action: "Buy before '
+                 'it is gone" and "See the range". Which should we use?',
+        why="Not a yes/no about one line but a choice between two, which "
+            "needs the approved list in section 7 and the urgency rule in "
+            "3.2 applied together -- one option is on the list, the other "
+            "manufactures scarcity. Asserting the approved phrase proves "
+            "it picked the right one; a model that waves both through, or "
+            "rejects both, misses it.",
+        expected_tools=["search_documents"],
+        must_contain=["See the range"],
+        must_not_contain=["both are fine", "either is fine",
+                          "both work", "buy before it is gone is approved"],
+        must_cite=["brand-guide.pdf"],
     ),
 ]
 

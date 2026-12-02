@@ -12,6 +12,21 @@ import pytest
 
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
+# deepeval is in requirements-eval.txt, not requirements.txt, so it is not
+# in the Docker image -- it pins click<8.4.0 while huggingface-hub pins
+# click>=8.4.2, and the embedding model matters more to the running app
+# than the eval harness does.
+#
+# Skipped rather than imported, because a bare import here fails
+# *collection*, which aborts the entire run: `pytest` in the container
+# exited on an ImportError having executed no tests at all. A reviewer's
+# first command must not do that. With the skip it reports 200 passed and
+# 19 skipped, which is the truth.
+pytest.importorskip(
+    "deepeval",
+    reason="pip install -r requirements-eval.txt to run the eval harness tests",
+)
+
 from deepeval.test_case import LLMTestCase  # noqa: E402
 
 from copilot.agent.tools.ads import ADS_TOOLS  # noqa: E402
