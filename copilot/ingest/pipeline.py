@@ -13,6 +13,7 @@ from pathlib import Path
 
 from django.db import transaction
 from django.utils import timezone
+from langsmith import traceable
 
 from copilot.ingest.chunk import chunk_pages
 from copilot.ingest.embeddings import embed_texts
@@ -27,23 +28,104 @@ def hash_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+# --- traced steps -----------------------------------------------------
+#
+# The chat path traces itself: every LangGraph node, tool and model call is
+# a LangChain object and the SDK records it without being asked. Ingestion
+# is plain Python and emits nothing, so the three expensive steps are
+# wrapped by hand. That is the whole reason this section exists -- the
+# brief asks for uploads to be traced too, and "it happens automatically"
+# is only true of the half of the system built on LangChain.
+#
+# `@traceable` is a no-op when tracing is off, so these cost nothing in a
+# test run or a deployment with no key.
+#
+# What each step reports is chosen, not default. Handing the tracer a list
+# of 384-dimension vectors would upload about a megabyte of floats per
+# document to display a number nobody can read; the summaries below are
+# what someone debugging a slow upload actually wants.
+
+# A note on the two shapes, because they are not the same and the
+# difference is silent: `process_inputs` receives a dict of the call's
+# arguments, while `process_outputs` receives the returned value itself.
+# Writing both as dicts makes the output summariser throw, the SDK logs
+# "process_outputs failed ... dropping outputs" and carries on, and the
+# trace simply arrives with nothing in it. Nothing fails. Only a real
+# traced run shows the mistake.
+
+def _pages_summary(pages) -> dict:
+    pages = pages or []
+    return {"pages": len(pages),
+            "characters": sum(len(p.text) for p in pages)}
+
+
+def _chunks_summary(chunks) -> dict:
+    chunks = chunks or []
+    return {"chunks": len(chunks),
+            "mean_characters": (sum(len(c.text) for c in chunks) // len(chunks))
+            if chunks else 0}
+
+
+def _vectors_summary(vectors) -> dict:
+    return {"vectors": len(vectors or [])}
+
+
+def _path_input(inputs: dict) -> dict:
+    """Send the file's name, not where it lives on this machine.
+
+    The default would ship an absolute path -- user account and directory
+    layout included -- to a third-party service on every upload. The
+    filename is the part anyone debugging actually needs.
+    """
+    path = inputs.get("path")
+    return {"file": Path(path).name if path else None}
+
+
+@traceable(run_type="parser", name="extract_text",
+           process_inputs=_path_input, process_outputs=_pages_summary)
+def _extract(path: Path):
+    return extract(path)
+
+
+@traceable(run_type="parser", name="chunk_pages",
+           # Without this the whole extracted document is uploaded as the
+           # input of this span, having already been uploaded as the
+           # output of the one before it. Megabytes, twice, per upload.
+           process_inputs=lambda inputs: _pages_summary(inputs.get("pages")),
+           process_outputs=_chunks_summary)
+def _chunk(pages):
+    return chunk_pages(pages)
+
+
+@traceable(run_type="embedding", name="embed_chunks",
+           process_inputs=lambda inputs: {"chunks": len(inputs.get("texts") or [])},
+           process_outputs=_vectors_summary)
+def _embed(texts: list[str]):
+    return embed_texts(texts)
+
+
+@traceable(run_type="chain", name="ingest_document")
 def ingest_document(document_id: str) -> None:
     """Extract, chunk, embed and store one document.
 
     Takes an id rather than a Document instance: the job runs on another
     thread, and passing the object would carry a row read before the thread
     started. Re-reading it here means the job always acts on current state.
+
+    Traced as one run with three children, so a slow upload can be blamed
+    on the right step. Extraction and embedding are the two that take real
+    time, and which of them dominates depends entirely on the file.
     """
     document = Document.objects.get(pk=document_id)
     path = Path(document.file_path())
 
     try:
-        pages = extract(path)
-        chunks = chunk_pages(pages)
+        pages = _extract(path)
+        chunks = _chunk(pages)
         if not chunks:
             raise ExtractionFailed("The file produced no text to index.")
 
-        vectors = embed_texts([c.text for c in chunks])
+        vectors = _embed([c.text for c in chunks])
 
         with transaction.atomic():
             # Delete-then-insert so re-running the job for one document is

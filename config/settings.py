@@ -95,6 +95,29 @@ AGENT_MAX_ITERATIONS = int(os.environ.get("AGENT_MAX_ITERATIONS", "6"))
 # development so a mistake costs cents.
 MAX_SPEND_USD = os.environ.get("MAX_SPEND_USD", "0.10")
 
+# --- Tracing ----------------------------------------------------------
+# LangChain and LangGraph emit a trace for every node, tool and model call
+# on their own. Nothing in this project calls a tracing API; switching
+# these on is the whole integration for the chat path. Ingestion is not
+# LangChain code and is traced explicitly -- see copilot/ingest/pipeline.py.
+LANGSMITH_API_KEY = os.environ.get("LANGSMITH_API_KEY", "")
+LANGSMITH_PROJECT = os.environ.get("LANGSMITH_PROJECT", "creative-copilot")
+
+# Tracing requires BOTH the switch and a key. Asking for tracing without a
+# key makes the SDK warn on every single call, which buries real log
+# output; a demo with a half-configured key should be quiet, not noisy.
+LANGSMITH_TRACING = (
+    os.environ.get("LANGSMITH_TRACING", "false").strip().lower() == "true"
+    and bool(LANGSMITH_API_KEY)
+)
+
+# Written back to the environment on purpose. The LangSmith SDK reads
+# os.environ directly and knows nothing about Django settings, so deciding
+# here and not publishing the decision would leave the two disagreeing --
+# settings saying tracing is off while the SDK carries on sending.
+os.environ["LANGSMITH_TRACING"] = "true" if LANGSMITH_TRACING else "false"
+os.environ["LANGSMITH_PROJECT"] = LANGSMITH_PROJECT
+
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL",
                                  "sentence-transformers/all-MiniLM-L6-v2")
 EMBEDDING_DIM = 384
